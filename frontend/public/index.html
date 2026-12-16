@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A&A-AMS Google Auth Test</title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #f4f6f9;
+        color: #1a1a1a;
+        padding: 24px;
+      }
+      .card {
+        background: #fff;
+        padding: 32px;
+        border-radius: 14px;
+        width: min(440px, 100%);
+        box-shadow: 0 12px 32px rgba(16, 24, 40, 0.1);
+        text-align: center;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 8px;
+      }
+      p {
+        color: #555;
+        font-size: 14px;
+        line-height: 1.5;
+        margin: 0 0 20px;
+      }
+      code {
+        background: #eef1f5;
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 12.5px;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        border: 0;
+        border-radius: 9px;
+        padding: 12px 18px;
+        transition: background 0.15s ease, transform 0.05s ease;
+      }
+      button:active {
+        transform: translateY(1px);
+      }
+      button:focus-visible {
+        outline: 3px solid #93b4f5;
+        outline-offset: 2px;
+      }
+      .google {
+        background: #fff;
+        color: #1a1a1a;
+        border: 1px solid #dadce0;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+      .google:hover {
+        background: #f1f3f4;
+      }
+      .google svg {
+        width: 18px;
+        height: 18px;
+      }
+      .primary {
+        background: #2563eb;
+        color: #fff;
+        width: 100%;
+      }
+      .primary:hover {
+        background: #1d4ed8;
+      }
+      .profile {
+        text-align: left;
+        margin: 4px 0 20px;
+        border: 1px solid #e6e8eb;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .profile .row {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        font-size: 14px;
+        padding: 11px 14px;
+        border-bottom: 1px solid #eef0f3;
+      }
+      .profile .row:last-child {
+        border-bottom: 0;
+      }
+      .profile .k {
+        color: #666;
+        flex: 0 0 auto;
+      }
+      .profile .v {
+        font-weight: 600;
+        word-break: break-word;
+        text-align: right;
+      }
+      .hidden {
+        display: none !important;
+      }
+      .msg {
+        font-size: 13px;
+        color: #b00020;
+        margin: 0 0 18px;
+        text-align: left;
+      }
+      .note {
+        font-size: 12px;
+        color: #777;
+        margin: 22px 0 0;
+        line-height: 1.45;
+        text-align: left;
+        border-top: 1px solid #eef0f3;
+        padding-top: 16px;
+      }
+      .spinner {
+        width: 22px;
+        height: 22px;
+        border: 3px solid #d7dce3;
+        border-top-color: #2563eb;
+        border-radius: 50%;
+        margin: 0 auto 14px;
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <section id="view-logged-out">
+        <h1>A&A-AMS Auth Test</h1>
+        <p>Sign in with your Google account to exercise the OAuth flow.</p>
+        <button id="btn-google" class="google" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="#4285F4"
+              d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.53 5.53 0 0 1-2.4 3.63v3h3.86c2.26-2.09 3.58-5.17 3.58-8.82z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 24c3.24 0 5.96-1.08 7.94-2.89l-3.86-3c-1.08.72-2.45 1.15-4.08 1.15-3.13 0-5.78-2.11-6.71-4.96H1.28v3.09A12 12 0 0 0 12 24z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.29 14.29a7.2 7.2 0 0 1 0-4.58V6.62H1.28a12 12 0 0 0 0 10.76l4.01-3.09z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.18 15.23 0 12 0 7.31 0 3.24 2.69 1.28 6.62l4.01 3.09C6.22 6.87 8.87 4.76 12 4.76z"
+            />
+          </svg>
+          Sign in with Google
+        </button>
+      </section>
+
+      <section id="view-loading" class="hidden">
+        <div class="spinner" role="status" aria-label="Loading"></div>
+        <h1>Please wait...</h1>
+        <p>Completing sign-in and fetching your profile.</p>
+      </section>
+
+      <section id="view-logged-in" class="hidden">
+        <h1>Signed in</h1>
+        <p>Your profile from <code>GET /auth/me</code>:</p>
+        <div class="profile">
+          <div class="row">
+            <span class="k">Name</span>
+            <span class="v" id="u-name"></span>
+          </div>
+          <div class="row">
+            <span class="k">Email</span>
+            <span class="v" id="u-email"></span>
+          </div>
+          <div class="row">
+            <span class="k">User ID</span>
+            <span class="v" id="u-id"></span>
+          </div>
+        </div>
+        <button id="btn-signout" class="primary" type="button">Sign out</button>
+      </section>
+
+      <section id="view-error" class="hidden">
+        <h1>Something went wrong</h1>
+        <p id="error-msg" class="msg"></p>
+        <button id="btn-back" class="primary" type="button">Back to sign in</button>
+      </section>
+
+      <p class="note">
+        Test UI only. The access token is kept in this tab's
+        <code>sessionStorage</code> and cleared on sign out. This is not a
+        production authentication flow.
+      </p>
+    </main>
+
+    <script>
+      const API_BASE = 'http://localhost:4000/api/v1';
+      const GOOGLE_URL = API_BASE + '/auth/google';
+      const ME_URL = API_BASE + '/auth/me';
+      const STORAGE_KEY = 'aa_ams_token';
+
+      const views = {
+        loggedOut: document.getElementById('view-logged-out'),
+        loading: document.getElementById('view-loading'),
+        loggedIn: document.getElementById('view-logged-in'),
+        error: document.getElementById('view-error'),
+      };
+
+      function show(name) {
+        Object.entries(views).forEach(([key, el]) => {
+          el.classList.toggle('hidden', key !== name);
+        });
+      }
+
+      function signOut() {
+        sessionStorage.removeItem(STORAGE_KEY);
+        show('loggedOut');
+      }
+
+      async function fetchMe(token) {
+        const res = await fetch(ME_URL, {
+          headers: { Authorization: 'Bearer ' + token },
+        });
+        if (res.status === 401) return null;
+        if (!res.ok) throw new Error('GET /auth/me failed with ' + res.status);
+        return res.json();
+      }
+
+      function networkError() {
+        return new Error(
+          'Could not reach the API at ' +
+            API_BASE +
+            '. Is the backend running on port 4000?',
+        );
+      }
+
+      async function boot() {
+        const params = new URLSearchParams(location.search);
+        const token = params.get('token');
+        const oauthError = params.get('error');
+
+        if (token) {
+          sessionStorage.setItem(STORAGE_KEY, token);
+          // Strip the token from the URL so it is not left in history/referrer.
+          history.replaceState(null, '', location.pathname);
+        }
+
+        // The backend redirects here with ?error=... when Google sign-in fails.
+        if (oauthError) {
+          history.replaceState(null, '', location.pathname);
+          document.getElementById('error-msg').textContent = oauthError;
+          show('error');
+          return;
+        }
+
+        const stored = sessionStorage.getItem(STORAGE_KEY);
+        if (!stored) {
+          show('loggedOut');
+          return;
+        }
+
+        show('loading');
+        try {
+          const user = await fetchMe(stored);
+          if (!user) {
+            sessionStorage.removeItem(STORAGE_KEY);
+            show('loggedOut');
+            return;
+          }
+          document.getElementById('u-name').textContent =
+            [user.firstName, user.lastName].filter(Boolean).join(' ') ||
+            user.email;
+          document.getElementById('u-email').textContent = user.email;
+          document.getElementById('u-id').textContent = user.id;
+          show('loggedIn');
+        } catch (err) {
+          const message =
+            err instanceof TypeError
+              ? networkError().message
+              : err.message || 'Unknown error';
+          document.getElementById('error-msg').textContent = message;
+          show('error');
+        }
+      }
+
+      document.getElementById('btn-google').addEventListener('click', () => {
+        // Top-level navigation, not fetch: OAuth requires a page redirect.
+        window.location.href = GOOGLE_URL;
+      });
+
+      document.getElementById('btn-signout').addEventListener('click', signOut);
+
+      document.getElementById('btn-back').addEventListener('click', () => {
+        window.location.href = '/';
+      });
+
+      boot();
+    </script>
+  </body>
+</html>

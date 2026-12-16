@@ -1,0 +1,9 @@
+{
+  "name": "aa-ams-auth-test-ui",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal test UI for Google sign-in/sign-out against the A&A-AMS backend",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

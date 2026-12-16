@@ -1,0 +1,148 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Logger,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { ConfigService } from '@nestjs/config';
+import type { Request, Response } from 'express';
+
+import { AuthService } from './auth.service.js';
+import { RegisterDto } from './dto/register.dto.js';
+import { LoginDto } from './dto/login.dto.js';
+import { VerifyEmailDto } from './dto/verify-email.dto.js';
+import { ResendVerificationDto } from './dto/resend-verification.dto.js';
+import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { GoogleAuthGuard } from './guards/google-auth.guard.js';
+import type { OAuthFailureRequest } from './guards/google-auth.guard.js';
+import { describeOAuthError } from './oauth-error.js';
+import { GoogleProfile } from './strategies/google.strategy.js';
+import type { AuthenticatedUser } from './strategies/jwt.strategy.js';
+
+interface AuthenticatedRequest extends Request {
+  user: AuthenticatedUser;
+}
+
+@ApiTags('Auth')
+@Controller('auth')
+export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
+  constructor(
+    private readonly authService: AuthService,
+    private readonly configService: ConfigService,
+  ) {}
+
+  @Post('register')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Register a new account' })
+  @ApiResponse({ status: 201, description: 'Account created; verify your email' })
+  @ApiResponse({ status: 409, description: 'Email is already registered' })
+  register(@Body() dto: RegisterDto) {
+    return this.authService.register(dto);
+  }
+
+  @Post('verify-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify an email address with its OTP code' })
+  @ApiResponse({ status: 200, description: 'Email verified; token issued' })
+  @ApiResponse({ status: 400, description: 'Invalid, expired, or used code' })
+  @ApiResponse({ status: 401, description: 'Invalid code' })
+  verifyEmail(@Body() dto: VerifyEmailDto) {
+    return this.authService.verifyEmail(dto);
+  }
+
+  @Post('resend-verification')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request a new verification code' })
+  @ApiResponse({ status: 200, description: 'Code sent (if applicable)' })
+  @ApiResponse({ status: 400, description: 'Resend cooldown active' })
+  resendVerification(@Body() dto: ResendVerificationDto) {
+    return this.authService.resendVerification(dto);
+  }
+
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Log in with email and password' })
+  @ApiResponse({ status: 200, description: 'Login successful' })
+  @ApiResponse({ status: 401, description: 'Invalid email or password' })
+  login(@Body() dto: LoginDto) {
+    return this.authService.login(dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get the authenticated user' })
+  @ApiResponse({ status: 200, description: 'Current user profile' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid token' })
+  getProfile(@Req() request: AuthenticatedRequest): AuthenticatedUser {
+    return request.user;
+  }
+
+  @Get('google')
+  @UseGuards(GoogleAuthGuard)
+  @ApiOperation({
+    summary: 'Start Google OAuth sign-in',
+    description:
+      'Redirects the browser to Google. Open this URL directly in a browser tab (or navigate to it from the frontend). It cannot be called with fetch or Swagger "Try it out", because it performs a cross-site redirect to accounts.google.com.',
+  })
+  googleAuth(): void {
+    // Passport redirects to Google's consent page.
+  }
+
+  @Get('google/callback')
+  @UseGuards(GoogleAuthGuard)
+  @ApiOperation({ summary: 'Handle the Google OAuth callback' })
+  async googleCallback(
+    @Req() request: Request & OAuthFailureRequest & { user?: GoogleProfile },
+    @Res() response: Response,
+  ): Promise<void> {
+    const frontendUrl = this.configService.get<string>('FRONTEND_URL');
+
+    // The guard records OAuth failures instead of throwing, so the browser is
+    // always sent back to the UI with a readable reason rather than a raw 500.
+    if (request.authError || !request.user) {
+      this.logger.warn(
+        `Google sign-in failed: ${describeOAuthError(request.authError)}`,
+      );
+      response.redirect(
+        `${frontendUrl}/auth/callback` +
+          `?error=${encodeURIComponent(describeOAuthError(request.authError))}`,
+      );
+      return;
+    }
+
+    try {
+      const authResponse = await this.authService.googleLogin(request.user);
+
+      // NOTE: the token travels in the query string for this first integration.
+      // A production setup should prefer an HttpOnly cookie or a one-time code
+      // exchanged by the frontend instead.
+      response.redirect(
+        `${frontendUrl}/auth/callback` +
+          `?token=${encodeURIComponent(authResponse.accessToken)}` +
+          `&expiresIn=${encodeURIComponent(authResponse.expiresIn)}`,
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Google sign-in failed.';
+      this.logger.warn(`Google sign-in rejected: ${message}`);
+      response.redirect(
+        `${frontendUrl}/auth/callback?error=${encodeURIComponent(message)}`,
+      );
+    }
+  }
+}
