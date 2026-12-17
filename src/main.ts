@@ -12,7 +12,10 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { AppLogger } from './common/utils/logger.util.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody is required so the payment webhook controller can verify the
+  // provider's HMAC signature over the exact bytes received (re-serializing
+  // the parsed JSON would change the signature).
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   const configService = app.get(ConfigService);
 

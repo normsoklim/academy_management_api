@@ -7,6 +7,7 @@ import {
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { validationSchema } from './config/validation.schema.js';
 import { DatabaseModule } from './database/database.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -18,6 +19,12 @@ import { StudentsModule } from './modules/students/students.module.js';
 import { TrainersModule } from './modules/trainers/trainers.module.js';
 import { CoursesModule } from './modules/courses/courses.module.js';
 import { BatchesModule } from './modules/batches/batches.module.js';
+import { EnrollmentsModule } from './modules/enrollments/enrollments.module.js';
+import { PaymentsModule } from './modules/payments/payments.module.js';
+import { InvoicesModule } from './modules/invoices/invoices.module.js';
+import { ReceiptsModule } from './modules/receipts/receipts.module.js';
+import { MembershipsModule } from './modules/memberships/memberships.module.js';
+import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module.js';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware.js';
 
 
@@ -33,6 +40,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
         },
       },
     }),
+    ScheduleModule.forRoot(),
     DatabaseModule,
     UsersModule,
     AuthModule,
@@ -43,6 +51,12 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
     TrainersModule,
     CoursesModule,
     BatchesModule,
+    EnrollmentsModule,
+    PaymentsModule,
+    InvoicesModule,
+    ReceiptsModule,
+    MembershipsModule,
+    SubscriptionsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

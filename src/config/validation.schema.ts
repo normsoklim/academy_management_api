@@ -52,4 +52,34 @@ export const validationSchema = Joi.object({
   GOOGLE_CLIENT_SECRET: Joi.string().required(),
 
   GOOGLE_CALLBACK_URL: Joi.string().uri().required(),
+
+  // Shared secret used to verify HMAC-SHA256 signatures on payment provider
+  // webhooks (Bakong/KHQR, bank gateways). Optional in development; the
+  // webhook endpoint fails closed (401) when it is unset.
+  // Per-provider secrets take precedence: ABA_PAYWAY_RSA_PUBLIC_KEY for
+  // aba_payway (RSA-SHA256) and BAKONG_WEBHOOK_SECRET for bakong (HMAC-SHA256).
+  PAYMENT_WEBHOOK_SECRET: Joi.string().optional(),
+
+  // ABA PayWay (sandbox) checkout + RSA-signed callback.
+  // The gateway creates a PENDING payment and asks PayWay for a checkout URL;
+  // the payment only becomes SUCCEEDED when PayWay's signed callback confirms it.
+  ABA_PAYWAY_ENV: Joi.string().valid('sandbox', 'production').optional(),
+  ABA_PAYWAY_MERCHANT_ID: Joi.string().optional(),
+  ABA_PAYWAY_RSA_PUBLIC_KEY: Joi.string().optional(),
+  ABA_PAYWAY_RSA_PRIVATE_KEY: Joi.string().optional(),
+  ABA_PAYWAY_PURCHASE_URL: Joi.string().uri().optional(),
+  ABA_PAYWAY_CALLBACK_URL: Joi.string().uri().optional(),
+  ABA_PAYWAY_SUCCESS_URL: Joi.string().uri().optional(),
+  ABA_PAYWAY_CANCEL_URL: Joi.string().uri().optional(),
+
+  // Bakong (direct KHQR) integration.
+  // Optional in development; the webhook endpoint fails closed (401) when unset.
+  BAKONG_WEBHOOK_SECRET: Joi.string().optional(),
+  BAKONG_API_BASE_URL: Joi.string().uri().optional(),
+  BAKONG_MERCHANT_ID: Joi.string().optional(),
+  BAKONG_API_KEY: Joi.string().optional(),
+  BAKONG_API_SECRET: Joi.string().optional(),
+  BAKONG_CALLBACK_URL: Joi.string().uri().optional(),
+  BAKONG_SUCCESS_URL: Joi.string().uri().optional(),
+  BAKONG_CANCEL_URL: Joi.string().uri().optional(),
 });

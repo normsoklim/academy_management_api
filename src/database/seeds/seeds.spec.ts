@@ -92,10 +92,10 @@ describe('database seeds', () => {
     await seedPermissions(manager);
     await seedPermissions(manager);
 
-    expect(repository.save).toHaveBeenCalledTimes(74);
-    expect(rows).toHaveLength(74);
+    expect(repository.save).toHaveBeenCalledTimes(97);
+    expect(rows).toHaveLength(97);
     expect(new Set(rows.map((permission) => permission.code)).size).toBe(
-      74,
+      97,
     );
 
     const createStudent = rows.find(
@@ -154,7 +154,7 @@ describe('database seeds', () => {
     await seedRolePermissions(manager);
 
     expect(rolePermissionRepository.save).toHaveBeenCalledTimes(1);
-    expect(rolePermissionRows).toHaveLength(229);
+    expect(rolePermissionRows).toHaveLength(305);
 
     const codesFor = (roleCode: string): string[] => {
       const role = roleRows.find((item) => item.code === roleCode);
@@ -172,18 +172,31 @@ describe('database seeds', () => {
       return permissionCodes.sort((a, b) => a.localeCompare(b));
     };
 
-    expect(codesFor('SUPER_ADMIN')).toHaveLength(74);
+    expect(codesFor('SUPER_ADMIN')).toHaveLength(97);
     expect(codesFor('SUPER_ADMIN')).toContain('audit_logs.read');
-    expect(codesFor('ADMIN')).toHaveLength(67);
+    expect(codesFor('SUPER_ADMIN')).toContain('enrollments.change_status');
+    expect(codesFor('SUPER_ADMIN')).toContain('invoices.void');
+    expect(codesFor('SUPER_ADMIN')).toContain('receipts.read');
+    expect(codesFor('SUPER_ADMIN')).toContain('memberships.purchase');
+    expect(codesFor('SUPER_ADMIN')).toContain('subscriptions.retry_payment');
+    expect(codesFor('SUPER_ADMIN')).toContain('subscription_plans.update');
+    expect(codesFor('ADMIN')).toHaveLength(90);
+    expect(codesFor('ADMIN')).toContain('subscription_plans.create');
+    expect(codesFor('ADMIN')).toContain('subscriptions.manage');
     expect(codesFor('ADMIN')).toContain('audit_logs.read');
     expect(codesFor('ADMIN')).toContain('courses.publish');
     expect(codesFor('ADMIN')).toContain('course_categories.update');
     expect(codesFor('ADMIN')).toContain('batches.change_status');
     expect(codesFor('ADMIN')).toContain('batches.assign_trainers');
     expect(codesFor('ADMIN')).toContain('batches.manage_schedules');
+    expect(codesFor('ADMIN')).toContain('enrollments.change_status');
+    expect(codesFor('ADMIN')).toContain('invoices.void');
+    expect(codesFor('ADMIN')).toContain('receipts.read');
+    expect(codesFor('ADMIN')).toContain('membership_plans.create');
+    expect(codesFor('ADMIN')).toContain('memberships.renew');
     expect(codesFor('ADMIN')).not.toContain('roles.read');
     expect(codesFor('ADMIN')).not.toContain('permissions.read');
-    expect(codesFor('ACADEMIC_MANAGER')).toHaveLength(46);
+    expect(codesFor('ACADEMIC_MANAGER')).toHaveLength(58);
     expect(codesFor('ACADEMIC_MANAGER')).not.toContain('audit_logs.read');
     expect(codesFor('ACADEMIC_MANAGER')).not.toContain('students.delete');
     expect(codesFor('ACADEMIC_MANAGER')).toContain('trainers.create');
@@ -197,29 +210,73 @@ describe('database seeds', () => {
     expect(codesFor('ACADEMIC_MANAGER')).toContain('batches.change_status');
     expect(codesFor('ACADEMIC_MANAGER')).toContain('batches.assign_trainers');
     expect(codesFor('ACADEMIC_MANAGER')).toContain('batches.manage_schedules');
+    expect(codesFor('ACADEMIC_MANAGER')).toContain('enrollments.change_status');
+    expect(codesFor('ACADEMIC_MANAGER')).toContain('invoices.create');
+    expect(codesFor('ACADEMIC_MANAGER')).toContain('invoices.read');
+    expect(codesFor('ACADEMIC_MANAGER')).not.toContain('invoices.void');
+    expect(codesFor('ACADEMIC_MANAGER')).not.toContain('receipts.read');
+    expect(codesFor('ACADEMIC_MANAGER')).toContain('subscription_plans.create');
+    expect(codesFor('ACADEMIC_MANAGER')).toContain('subscriptions.read');
+    expect(codesFor('ACADEMIC_MANAGER')).toContain('subscriptions.create');
+    expect(codesFor('ACADEMIC_MANAGER')).toContain('subscriptions.cancel');
+    expect(codesFor('ACADEMIC_MANAGER')).not.toContain(
+      'subscriptions.retry_payment',
+    );
+    expect(codesFor('ACADEMIC_MANAGER')).not.toContain(
+      'subscriptions.manage',
+    );
     expect(codesFor('TRAINER')).toHaveLength(14);
     expect(codesFor('TRAINER')).toContain('trainers.read');
     expect(codesFor('TRAINER')).toContain('trainers.update');
     expect(codesFor('TRAINER')).not.toContain('trainers.delete');
     expect(codesFor('TRAINER')).not.toContain('audit_logs.read');
+    expect(codesFor('TRAINER')).not.toContain('enrollments.change_status');
     expect(codesFor('TRAINER')).toContain('courses.read');
     expect(codesFor('TRAINER')).not.toContain('courses.create');
     expect(codesFor('TRAINER')).toContain('course_categories.read');
     expect(codesFor('TRAINER')).not.toContain('course_categories.create');
     expect(codesFor('TRAINER')).toContain('batches.read');
     expect(codesFor('TRAINER')).not.toContain('batches.create');
-    expect(codesFor('ACCOUNTANT')).toHaveLength(16);
+    expect(codesFor('TRAINER')).not.toContain('invoices.read');
+    expect(codesFor('TRAINER')).not.toContain('receipts.read');
+    expect(codesFor('TRAINER')).not.toContain('subscriptions.read');
+    expect(codesFor('TRAINER')).not.toContain('subscription_plans.read');
+    expect(codesFor('ACCOUNTANT')).toHaveLength(26);
     expect(codesFor('ACCOUNTANT')).toContain('trainers.read');
     expect(codesFor('ACCOUNTANT')).toContain('courses.read');
     expect(codesFor('ACCOUNTANT')).toContain('course_categories.read');
     expect(codesFor('ACCOUNTANT')).toContain('batches.read');
     expect(codesFor('ACCOUNTANT')).not.toContain('audit_logs.read');
-    expect(codesFor('STUDENT')).toHaveLength(12);
+    expect(codesFor('ACCOUNTANT')).not.toContain('enrollments.change_status');
+    expect(codesFor('ACCOUNTANT')).toContain('invoices.void');
+    expect(codesFor('ACCOUNTANT')).toContain('receipts.read');
+    expect(codesFor('ACCOUNTANT')).toContain('subscription_plans.read');
+    expect(codesFor('ACCOUNTANT')).not.toContain(
+      'subscription_plans.create',
+    );
+    expect(codesFor('ACCOUNTANT')).toContain('subscriptions.read');
+    expect(codesFor('ACCOUNTANT')).toContain('subscriptions.retry_payment');
+    expect(codesFor('ACCOUNTANT')).not.toContain('subscriptions.create');
+    expect(codesFor('ACCOUNTANT')).not.toContain('subscriptions.cancel');
+    expect(codesFor('STUDENT')).toHaveLength(20);
+    expect(codesFor('STUDENT')).toContain('memberships.purchase');
+    expect(codesFor('STUDENT')).toContain('memberships.cancel');
+    expect(codesFor('STUDENT')).toContain('memberships.renew');
+    expect(codesFor('STUDENT')).not.toContain('membership_plans.read');
+    expect(codesFor('STUDENT')).toContain('subscriptions.create');
+    expect(codesFor('STUDENT')).toContain('subscriptions.read');
+    expect(codesFor('STUDENT')).toContain('subscriptions.cancel');
+    expect(codesFor('STUDENT')).not.toContain('subscriptions.retry_payment');
+    expect(codesFor('STUDENT')).not.toContain('subscriptions.manage');
+    expect(codesFor('STUDENT')).not.toContain('subscription_plans.read');
     expect(codesFor('STUDENT')).toContain('students.read');
     expect(codesFor('STUDENT')).toContain('courses.read');
     expect(codesFor('STUDENT')).toContain('course_categories.read');
     expect(codesFor('STUDENT')).toContain('batches.read');
     expect(codesFor('STUDENT')).not.toContain('audit_logs.read');
+    expect(codesFor('STUDENT')).not.toContain('enrollments.change_status');
+    expect(codesFor('STUDENT')).toContain('receipts.read');
+    expect(codesFor('STUDENT')).not.toContain('invoices.void');
   });
 
   it('assigns the configured data scope to existing role permissions', async () => {

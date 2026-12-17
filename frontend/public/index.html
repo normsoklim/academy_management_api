@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>A&A-AMS Google Auth Test</title>
+    <title>A&A-AMS Auth & Bakong Payment Test</title>
     <style>
       :root {
         color-scheme: light;
@@ -15,29 +15,34 @@
         font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
         margin: 0;
         min-height: 100vh;
-        display: grid;
-        place-items: center;
         background: #f4f6f9;
         color: #1a1a1a;
         padding: 24px;
       }
+      .wrap {
+        max-width: 720px;
+        margin: 0 auto;
+      }
       .card {
         background: #fff;
-        padding: 32px;
+        padding: 28px 32px;
         border-radius: 14px;
-        width: min(440px, 100%);
         box-shadow: 0 12px 32px rgba(16, 24, 40, 0.1);
-        text-align: center;
+        margin-bottom: 20px;
       }
       h1 {
         font-size: 20px;
         margin: 0 0 8px;
       }
+      h2 {
+        font-size: 17px;
+        margin: 0 0 12px;
+      }
       p {
         color: #555;
         font-size: 14px;
         line-height: 1.5;
-        margin: 0 0 20px;
+        margin: 0 0 16px;
       }
       code {
         background: #eef1f5;
@@ -51,7 +56,7 @@
         cursor: pointer;
         border: 0;
         border-radius: 9px;
-        padding: 12px 18px;
+        padding: 11px 16px;
         transition: background 0.15s ease, transform 0.05s ease;
       }
       button:active {
@@ -60,6 +65,10 @@
       button:focus-visible {
         outline: 3px solid #93b4f5;
         outline-offset: 2px;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
       }
       .google {
         background: #fff;
@@ -78,13 +87,51 @@
         width: 18px;
         height: 18px;
       }
+      .divider {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 18px 0;
+        color: #888;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .divider::before,
+      .divider::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: #e6e8eb;
+      }
       .primary {
         background: #2563eb;
         color: #fff;
         width: 100%;
       }
-      .primary:hover {
+      .primary:hover:not(:disabled) {
         background: #1d4ed8;
+      }
+      .ghost {
+        background: #eef1f5;
+        color: #1a1a1a;
+      }
+      .ghost:hover:not(:disabled) {
+        background: #e2e6ec;
+      }
+      .success {
+        background: #067647;
+        color: #fff;
+      }
+      .success:hover:not(:disabled) {
+        background: #05603a;
+      }
+      .danger {
+        background: #b42318;
+        color: #fff;
+      }
+      .danger:hover:not(:disabled) {
+        background: #912018;
       }
       .profile {
         text-align: left;
@@ -122,14 +169,17 @@
         margin: 0 0 18px;
         text-align: left;
       }
+      .msg.ok {
+        color: #067647;
+      }
       .note {
         font-size: 12px;
         color: #777;
-        margin: 22px 0 0;
+        margin: 18px 0 0;
         line-height: 1.45;
         text-align: left;
         border-top: 1px solid #eef0f3;
-        padding-top: 16px;
+        padding-top: 14px;
       }
       .spinner {
         width: 22px;
@@ -145,79 +195,271 @@
           transform: rotate(360deg);
         }
       }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 14px;
+        text-align: left;
+      }
+      .field label {
+        font-size: 13px;
+        font-weight: 600;
+        color: #444;
+      }
+      .field input {
+        font: inherit;
+        font-size: 14px;
+        padding: 10px 12px;
+        border: 1px solid #d0d5dd;
+        border-radius: 8px;
+        width: 100%;
+      }
+      .field input:focus {
+        outline: 2px solid #93b4f5;
+        border-color: #2563eb;
+      }
+      .row-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .row-actions button {
+        flex: 1 1 auto;
+      }
+      .pay-list {
+        list-style: none;
+        margin: 16px 0 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .pay-item {
+        border: 1px solid #e6e8eb;
+        border-radius: 10px;
+        padding: 12px 14px;
+        text-align: left;
+      }
+      .pay-item .top {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: baseline;
+        flex-wrap: wrap;
+      }
+      .pay-item .num {
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .pay-item .meta {
+        font-size: 12.5px;
+        color: #666;
+        margin-top: 4px;
+        word-break: break-word;
+      }
+      .badge {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        padding: 3px 8px;
+        border-radius: 999px;
+      }
+      .badge.pending,
+      .badge.processing {
+        background: #fff4e5;
+        color: #b54708;
+      }
+      .badge.succeeded {
+        background: #d1fadf;
+        color: #05603a;
+      }
+      .badge.failed,
+      .badge.cancelled {
+        background: #feeceb;
+        color: #912018;
+      }
+      .pay-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 10px;
+        flex-wrap: wrap;
+      }
+      .pay-actions button {
+        padding: 8px 12px;
+        font-size: 13px;
+      }
+      .detail {
+        margin-top: 14px;
+        border-top: 1px dashed #e6e8eb;
+        padding-top: 12px;
+        font-size: 13px;
+        text-align: left;
+      }
+      .detail .k {
+        color: #666;
+      }
+      .detail .v {
+        font-weight: 600;
+      }
+      .banner {
+        border-radius: 10px;
+        padding: 14px 16px;
+        margin-bottom: 16px;
+        font-size: 14px;
+        text-align: left;
+      }
+      .banner.success {
+        background: #ecfdf3;
+        border: 1px solid #abefc6;
+        color: #05603a;
+      }
+      .banner.cancel {
+        background: #fffaeb;
+        border: 1px solid #fedf89;
+        color: #b54708;
+      }
     </style>
   </head>
   <body>
-    <main class="card">
-      <section id="view-logged-out">
+    <div class="wrap">
+      <!-- Logged out -->
+      <section id="view-logged-out" class="card">
         <h1>A&A-AMS Auth Test</h1>
-        <p>Sign in with your Google account to exercise the OAuth flow.</p>
+        <p>Sign in with your email and password (or Google) to exercise the Bakong payment tester.</p>
+
+        <form id="login-form" autocomplete="on">
+          <div class="field">
+            <label for="login-email">Email</label>
+            <input id="login-email" type="email" placeholder="admin@aa-ams.test" autocomplete="username" required />
+          </div>
+          <div class="field">
+            <label for="login-password">Password</label>
+            <input id="login-password" type="password" placeholder="Your password" autocomplete="current-password" required />
+          </div>
+          <p id="login-msg" class="msg hidden"></p>
+          <button id="btn-login" class="primary" type="submit">Sign in</button>
+        </form>
+
+        <div class="divider"><span>or</span></div>
+
         <button id="btn-google" class="google" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="#4285F4"
-              d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.53 5.53 0 0 1-2.4 3.63v3h3.86c2.26-2.09 3.58-5.17 3.58-8.82z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 24c3.24 0 5.96-1.08 7.94-2.89l-3.86-3c-1.08.72-2.45 1.15-4.08 1.15-3.13 0-5.78-2.11-6.71-4.96H1.28v3.09A12 12 0 0 0 12 24z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.29 14.29a7.2 7.2 0 0 1 0-4.58V6.62H1.28a12 12 0 0 0 0 10.76l4.01-3.09z"
-            />
-            <path
-              fill="#EA4335"
-              d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.18 15.23 0 12 0 7.31 0 3.24 2.69 1.28 6.62l4.01 3.09C6.22 6.87 8.87 4.76 12 4.76z"
-            />
+            <path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.53 5.53 0 0 1-2.4 3.63v3h3.86c2.26-2.09 3.58-5.17 3.58-8.82z" />
+            <path fill="#34A853" d="M12 24c3.24 0 5.96-1.08 7.94-2.89l-3.86-3c-1.08.72-2.45 1.15-4.08 1.15-3.13 0-5.78-2.11-6.71-4.96H1.28v3.09A12 12 0 0 0 12 24z" />
+            <path fill="#FBBC05" d="M5.29 14.29a7.2 7.2 0 0 1 0-4.58V6.62H1.28a12 12 0 0 0 0 10.76l4.01-3.09z" />
+            <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.18 15.23 0 12 0 7.31 0 3.24 2.69 1.28 6.62l4.01 3.09C6.22 6.87 8.87 4.76 12 4.76z" />
           </svg>
           Sign in with Google
         </button>
       </section>
 
-      <section id="view-loading" class="hidden">
+      <!-- Loading -->
+      <section id="view-loading" class="card hidden">
         <div class="spinner" role="status" aria-label="Loading"></div>
         <h1>Please wait...</h1>
         <p>Completing sign-in and fetching your profile.</p>
       </section>
 
-      <section id="view-logged-in" class="hidden">
-        <h1>Signed in</h1>
-        <p>Your profile from <code>GET /auth/me</code>:</p>
-        <div class="profile">
-          <div class="row">
-            <span class="k">Name</span>
-            <span class="v" id="u-name"></span>
-          </div>
-          <div class="row">
-            <span class="k">Email</span>
-            <span class="v" id="u-email"></span>
-          </div>
-          <div class="row">
-            <span class="k">User ID</span>
-            <span class="v" id="u-id"></span>
-          </div>
-        </div>
-        <button id="btn-signout" class="primary" type="button">Sign out</button>
-      </section>
-
-      <section id="view-error" class="hidden">
+      <!-- Error -->
+      <section id="view-error" class="card hidden">
         <h1>Something went wrong</h1>
         <p id="error-msg" class="msg"></p>
         <button id="btn-back" class="primary" type="button">Back to sign in</button>
       </section>
 
-      <p class="note">
-        Test UI only. The access token is kept in this tab's
-        <code>sessionStorage</code> and cleared on sign out. This is not a
-        production authentication flow.
-      </p>
-    </main>
+      <!-- Logged in -->
+      <div id="view-logged-in" class="hidden">
+        <section class="card">
+          <h1>Signed in</h1>
+          <p>Your profile from <code>GET /auth/me</code>:</p>
+          <div class="profile">
+            <div class="row">
+              <span class="k">Name</span>
+              <span class="v" id="u-name"></span>
+            </div>
+            <div class="row">
+              <span class="k">Email</span>
+              <span class="v" id="u-email"></span>
+            </div>
+            <div class="row">
+              <span class="k">User ID</span>
+              <span class="v" id="u-id"></span>
+            </div>
+          </div>
+          <div class="row-actions">
+            <button id="btn-refresh" class="ghost" type="button">Refresh payments</button>
+            <button id="btn-signout" class="ghost" type="button">Sign out</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Bakong Payment Tester</h2>
+          <p>
+            Create a KHQR payment routed to Bakong, then simulate a signed
+            provider webhook to exercise the real confirm/fail pipeline.
+            This endpoint is disabled in production.
+          </p>
+
+          <div id="banner" class="banner hidden"></div>
+
+          <div class="field">
+            <label for="enrollment-id">Enrollment ID (UUID)</label>
+            <input id="enrollment-id" type="text" placeholder="e.g. 3f1c...-..." autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="amount">Amount (USD)</label>
+            <input id="amount" type="text" value="100.00" autocomplete="off" />
+          </div>
+          <div class="row-actions">
+            <button id="btn-create" class="primary" type="button">Create Bakong payment</button>
+          </div>
+
+          <div id="qr-panel" class="card hidden" style="margin-top: 18px; background: #fafbfc;">
+            <h2 style="margin-top: 0;">KHQR code — scan to pay</h2>
+            <p id="qr-status" style="margin: 0 0 12px;"></p>
+            <div style="text-align: center;">
+              <img id="qr-image" alt="Bakong KHQR code" style="max-width: 280px; width: 100%; border: 1px solid #e6e8eb; border-radius: 10px; background: #fff; padding: 8px;" />
+            </div>
+            <div id="qr-details" class="detail" style="margin-top: 14px;"></div>
+            <div class="row-actions" style="margin-top: 14px;">
+              <button id="btn-regenerate" class="ghost" type="button">Regenerate QR</button>
+              <button id="btn-simulate-success" class="success" type="button">Simulate success (test)</button>
+              <button id="btn-simulate-failed" class="danger" type="button">Simulate failed (test)</button>
+            </div>
+            <p class="note" style="margin-top: 14px;">
+              In production the user scans this QR with their banking app and the
+              payment is confirmed by a signed Bakong webhook. The buttons above
+              are test-only and disabled in production.
+            </p>
+          </div>
+
+          <h2 style="margin-top: 22px;">Bakong payments</h2>
+          <div class="row-actions" style="margin-bottom: 12px;">
+            <button id="btn-list" class="ghost" type="button">Refresh list</button>
+          </div>
+          <ul id="pay-list" class="pay-list"></ul>
+          <p id="list-empty" class="note hidden">No Bakong payments found.</p>
+        </section>
+
+        <p class="note">
+          Test UI only. The access token is kept in this tab's
+          <code>sessionStorage</code> and cleared on sign out. This is not a
+          production authentication or payment flow.
+        </p>
+      </div>
+    </div>
 
     <script>
       const API_BASE = 'http://localhost:4000/api/v1';
       const GOOGLE_URL = API_BASE + '/auth/google';
+      const LOGIN_URL = API_BASE + '/auth/login';
       const ME_URL = API_BASE + '/auth/me';
+      const PAYMENTS_URL = API_BASE + '/payments';
+      const BAKONG_QR_URL = API_BASE + '/payments/bakong/qr';
+      const BAKONG_SIMULATE_URL = API_BASE + '/payments/bakong/simulate-webhook';
       const STORAGE_KEY = 'aa_ams_token';
 
       const views = {
@@ -238,6 +480,337 @@
         show('loggedOut');
       }
 
+      function getToken() {
+        return sessionStorage.getItem(STORAGE_KEY);
+      }
+
+      async function apiFetch(path, options = {}) {
+        const token = getToken();
+        const headers = Object.assign(
+          { 'Content-Type': 'application/json' },
+          options.headers || {},
+        );
+        if (token) headers.Authorization = 'Bearer ' + token;
+
+        const res = await fetch(API_BASE + path, Object.assign({}, options, { headers }));
+        let body = null;
+        try {
+          body = await res.json();
+        } catch (_) {
+          body = null;
+        }
+        if (!res.ok) {
+          const detail =
+            (body && (body.message || body.error)) ||
+            'Request failed with ' + res.status;
+          throw new Error(detail);
+        }
+        // The global response interceptor wraps payloads in { data, ... }.
+        return body && body.hasOwnProperty('data') ? body.data : body;
+      }
+
+      function networkError() {
+        return new Error(
+          'Could not reach the API at ' + API_BASE + '. Is the backend running on port 4000?',
+        );
+      }
+
+      function showBanner(text, kind) {
+        const el = document.getElementById('banner');
+        el.textContent = text;
+        el.className = 'banner ' + (kind || '');
+        el.classList.remove('hidden');
+      }
+      function hideBanner() {
+        document.getElementById('banner').classList.add('hidden');
+      }
+
+      function statusBadge(status) {
+        const s = String(status || 'unknown').toLowerCase();
+        return '<span class="badge ' + s + '">' + s + '</span>';
+      }
+
+      function renderPayments(payments) {
+        const list = document.getElementById('pay-list');
+        const empty = document.getElementById('list-empty');
+        list.innerHTML = '';
+
+        if (!payments || payments.length === 0) {
+          empty.classList.remove('hidden');
+          return;
+        }
+        empty.classList.add('hidden');
+
+        payments.forEach((p) => {
+          const li = document.createElement('li');
+          li.className = 'pay-item';
+
+          const top = document.createElement('div');
+          top.className = 'top';
+          top.innerHTML =
+            '<span class="num">' + (p.paymentNumber || p.id) + '</span>' +
+            statusBadge(p.status);
+
+          const meta = document.createElement('div');
+          meta.className = 'meta';
+          meta.textContent =
+            (p.amount || '?') + ' ' + (p.currency || '') +
+            ' · ' + (p.method || '') +
+            (p.transactionReference ? ' · ref ' + p.transactionReference : '');
+
+          const actions = document.createElement('div');
+          actions.className = 'pay-actions';
+
+          const mkBtn = (label, cls, onClick) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = cls;
+            b.textContent = label;
+            b.addEventListener('click', onClick);
+            return b;
+          };
+
+          if (p.status === 'pending' || p.status === 'processing') {
+            actions.appendChild(
+              mkBtn('Simulate success', 'success', () => simulate(p.id, 'success')),
+            );
+            actions.appendChild(
+              mkBtn('Simulate failed', 'danger', () => simulate(p.id, 'failed')),
+            );
+            actions.appendChild(
+              mkBtn('Simulate cancelled', 'ghost', () => simulate(p.id, 'cancelled')),
+            );
+          }
+          actions.appendChild(
+            mkBtn('View detail', 'ghost', () => loadDetail(p.id, li)),
+          );
+
+          li.appendChild(top);
+          li.appendChild(meta);
+          li.appendChild(actions);
+          list.appendChild(li);
+        });
+      }
+
+      async function loadPayments() {
+        hideBanner();
+        const btn = document.getElementById('btn-list');
+        btn.disabled = true;
+        try {
+          const data = await apiFetch('/payments?provider=bakong&limit=20');
+          // findAll returns { items, meta } (or an array) depending on the
+          // service; normalize defensively.
+          const items = Array.isArray(data)
+            ? data
+            : data && Array.isArray(data.items)
+              ? data.items
+              : [];
+          renderPayments(items);
+        } catch (err) {
+          showBanner(err.message || 'Failed to load payments.', '');
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function loadDetail(id, li) {
+        try {
+          const p = await apiFetch('/payments/' + id);
+          let detail = li.querySelector('.detail');
+          if (!detail) {
+            detail = document.createElement('div');
+            detail.className = 'detail';
+            li.appendChild(detail);
+          }
+          detail.innerHTML =
+            '<div><span class="k">Status:</span> <span class="v">' + statusBadge(p.status) + '</span></div>' +
+            '<div><span class="k">Amount:</span> <span class="v">' + (p.amount || '?') + ' ' + (p.currency || '') + '</span></div>' +
+            '<div><span class="k">Transaction ref:</span> <span class="v">' + (p.transactionReference || '—') + '</span></div>' +
+            '<div><span class="k">Receipt:</span> <span class="v">' + (p.receiptNumber || '—') + '</span></div>' +
+            '<div><span class="k">Provider:</span> <span class="v">' + (p.provider || '—') + '</span></div>';
+        } catch (err) {
+          showBanner(err.message || 'Failed to load payment detail.', '');
+        }
+      }
+
+      async function simulate(paymentId, eventType) {
+        hideBanner();
+        try {
+          const data = await apiFetch(BAKONG_SIMULATE_URL, {
+            method: 'POST',
+            body: JSON.stringify({ paymentId, eventType }),
+          });
+          const outcome = data && data.outcome ? data.outcome : 'processed';
+          showBanner(
+            'Simulated ' + eventType + ' → ' + outcome +
+              (data && data.status ? ' (status: ' + data.status + ')' : '') +
+              (data && data.paymentNumber ? ' · ' + data.paymentNumber : ''),
+            'success',
+          );
+          await loadPayments();
+        } catch (err) {
+          showBanner(err.message || 'Simulation failed.', '');
+        }
+      }
+
+      let currentQrPaymentId = null;
+      let qrPollTimer = null;
+
+      function stopQrPolling() {
+        if (qrPollTimer) {
+          clearInterval(qrPollTimer);
+          qrPollTimer = null;
+        }
+      }
+
+      function setQrStatus(text, kind) {
+        const el = document.getElementById('qr-status');
+        el.textContent = text;
+        el.style.color = kind === 'success' ? '#05603a' : kind === 'error' ? '#b42318' : '#555';
+      }
+
+      function renderQrDetails(d) {
+        const el = document.getElementById('qr-details');
+        if (!d) {
+          el.innerHTML = '';
+          return;
+        }
+        el.innerHTML =
+          '<div><span class="k">Payment:</span> <span class="v">' + (d.paymentNumber || d.paymentId || '—') + '</span></div>' +
+          '<div><span class="k">Amount:</span> <span class="v">' + (d.amount || '?') + ' ' + (d.currency || '') + '</span></div>' +
+          '<div><span class="k">Reference:</span> <span class="v">' + (d.transactionId || d.transactionReference || '—') + '</span></div>' +
+          '<div><span class="k">Expires at:</span> <span class="v">' + (d.expiresAt ? new Date(d.expiresAt).toLocaleString() : '—') + '</span></div>' +
+          '<div><span class="k">MD5:</span> <span class="v" style="font-size:11px; word-break:break-all;">' + (d.md5 || '—') + '</span></div>';
+      }
+
+      async function generateQr(paymentId) {
+        hideBanner();
+        const btn = document.getElementById('btn-regenerate');
+        if (btn) btn.disabled = true;
+        try {
+          const data = await apiFetch(BAKONG_QR_URL, {
+            method: 'POST',
+            body: JSON.stringify({ paymentId }),
+          });
+          currentQrPaymentId = paymentId;
+          document.getElementById('qr-panel').classList.remove('hidden');
+          const img = document.getElementById('qr-image');
+          if (data && data.qrImage) {
+            img.src = data.qrImage;
+          } else {
+            img.removeAttribute('src');
+          }
+          renderQrDetails(data);
+          setQrStatus('QR ready. Scan with your banking app to pay.', 'success');
+          startQrPolling(paymentId);
+          await loadPayments();
+        } catch (err) {
+          setQrStatus(err.message || 'Failed to generate QR.', 'error');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      }
+
+      function startQrPolling(paymentId) {
+        stopQrPolling();
+        qrPollTimer = setInterval(async () => {
+          try {
+            const p = await apiFetch('/payments/' + paymentId);
+            if (p && (p.status === 'succeeded' || p.status === 'failed' || p.status === 'cancelled')) {
+              stopQrPolling();
+              if (p.status === 'succeeded') {
+                setQrStatus('Payment succeeded. Thank you!', 'success');
+                document.getElementById('qr-image').style.opacity = '0.4';
+              } else {
+                setQrStatus('Payment ' + p.status + '. You can generate a new QR.', 'error');
+              }
+              await loadPayments();
+            }
+          } catch (_) {
+            // keep polling
+          }
+        }, 3000);
+      }
+
+      async function createPayment() {
+        hideBanner();
+        const enrollmentId = document.getElementById('enrollment-id').value.trim();
+        const amount = document.getElementById('amount').value.trim();
+
+        if (!enrollmentId) {
+          showBanner('Please enter an Enrollment ID (UUID).', '');
+          return;
+        }
+        if (!amount) {
+          showBanner('Please enter an amount.', '');
+          return;
+        }
+
+        const btn = document.getElementById('btn-create');
+        btn.disabled = true;
+        try {
+          const data = await apiFetch(PAYMENTS_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+              enrollmentId,
+              amount,
+              method: 'khqr',
+              provider: 'bakong',
+            }),
+          });
+          showBanner(
+            'Created payment ' + (data && data.paymentNumber ? data.paymentNumber : data && data.id ? data.id : '?') +
+              ' (status: ' + (data && data.status ? data.status : 'pending') + ').',
+            'success',
+          );
+          await loadPayments();
+          const paymentId = data && (data.id || data.paymentId);
+          if (paymentId) {
+            await generateQr(paymentId);
+          }
+        } catch (err) {
+          showBanner(err.message || 'Failed to create payment.', '');
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      async function loginWithPassword(event) {
+        if (event) event.preventDefault();
+        const email = document.getElementById('login-email').value.trim();
+        const password = document.getElementById('login-password').value;
+        const msg = document.getElementById('login-msg');
+        const btn = document.getElementById('btn-login');
+
+        msg.classList.add('hidden');
+        if (!email || !password) {
+          msg.textContent = 'Please enter your email and password.';
+          msg.classList.remove('hidden');
+          return;
+        }
+
+        btn.disabled = true;
+        try {
+          const data = await apiFetch('/auth/login', {
+            method: 'POST',
+            body: JSON.stringify({ email, password }),
+          });
+          const token = data && data.accessToken;
+          if (!token) {
+            throw new Error('Login response did not include an access token.');
+          }
+          sessionStorage.setItem(STORAGE_KEY, token);
+          document.getElementById('login-password').value = '';
+          await boot();
+        } catch (err) {
+          msg.textContent =
+            err instanceof TypeError ? networkError().message : err.message || 'Login failed.';
+          msg.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
       async function fetchMe(token) {
         const res = await fetch(ME_URL, {
           headers: { Authorization: 'Bearer ' + token },
@@ -247,14 +820,6 @@
         return res.json();
       }
 
-      function networkError() {
-        return new Error(
-          'Could not reach the API at ' +
-            API_BASE +
-            '. Is the backend running on port 4000?',
-        );
-      }
-
       async function boot() {
         const params = new URLSearchParams(location.search);
         const token = params.get('token');
@@ -262,11 +827,9 @@
 
         if (token) {
           sessionStorage.setItem(STORAGE_KEY, token);
-          // Strip the token from the URL so it is not left in history/referrer.
           history.replaceState(null, '', location.pathname);
         }
 
-        // The backend redirects here with ?error=... when Google sign-in fails.
         if (oauthError) {
           history.replaceState(null, '', location.pathname);
           document.getElementById('error-msg').textContent = oauthError;
@@ -289,23 +852,22 @@
             return;
           }
           document.getElementById('u-name').textContent =
-            [user.firstName, user.lastName].filter(Boolean).join(' ') ||
-            user.email;
+            [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email;
           document.getElementById('u-email').textContent = user.email;
           document.getElementById('u-id').textContent = user.id;
           show('loggedIn');
+          await loadPayments();
         } catch (err) {
           const message =
-            err instanceof TypeError
-              ? networkError().message
-              : err.message || 'Unknown error';
+            err instanceof TypeError ? networkError().message : err.message || 'Unknown error';
           document.getElementById('error-msg').textContent = message;
           show('error');
         }
       }
 
+      document.getElementById('login-form').addEventListener('submit', loginWithPassword);
+
       document.getElementById('btn-google').addEventListener('click', () => {
-        // Top-level navigation, not fetch: OAuth requires a page redirect.
         window.location.href = GOOGLE_URL;
       });
 
@@ -313,6 +875,19 @@
 
       document.getElementById('btn-back').addEventListener('click', () => {
         window.location.href = '/';
+      });
+
+      document.getElementById('btn-create').addEventListener('click', createPayment);
+      document.getElementById('btn-list').addEventListener('click', loadPayments);
+      document.getElementById('btn-refresh').addEventListener('click', loadPayments);
+      document.getElementById('btn-regenerate').addEventListener('click', () => {
+        if (currentQrPaymentId) generateQr(currentQrPaymentId);
+      });
+      document.getElementById('btn-simulate-success').addEventListener('click', () => {
+        if (currentQrPaymentId) simulate(currentQrPaymentId, 'success');
+      });
+      document.getElementById('btn-simulate-failed').addEventListener('click', () => {
+        if (currentQrPaymentId) simulate(currentQrPaymentId, 'failed');
       });
 
       boot();

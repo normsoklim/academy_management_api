@@ -15,6 +15,26 @@ import { Batch } from '../modules/batches/entities/batch.entity.js';
 import { BatchTrainer } from '../modules/batches/entities/batch-trainer.entity.js';
 import { BatchSchedule } from '../modules/batches/entities/batch-schedule.entity.js';
 import { BatchStatusHistory } from '../modules/batches/entities/batch-status-history.entity.js';
+import { Enrollment } from '../modules/enrollments/entities/enrollment.entity.js';
+import { EnrollmentStatusHistory } from '../modules/enrollments/entities/enrollment-status-history.entity.js';
+import { Payment } from '../modules/payments/entities/payment.entity.js';
+import { PaymentStatusHistory } from '../modules/payments/entities/payment-status-history.entity.js';
+import { PaymentRefund } from '../modules/payments/entities/payment-refund.entity.js';
+import { PaymentRefundStatusHistory } from '../modules/payments/entities/payment-refund-status-history.entity.js';
+import { Invoice } from '../modules/invoices/entities/invoice.entity.js';
+import { InvoiceItem } from '../modules/invoices/entities/invoice-item.entity.js';
+import { InvoiceStatusHistory } from '../modules/invoices/entities/invoice-status-history.entity.js';
+import { PaymentReceipt } from '../modules/receipts/entities/payment-receipt.entity.js';
+import { MembershipPlan } from '../modules/memberships/entities/membership-plan.entity.js';
+import { MembershipBenefit } from '../modules/memberships/entities/membership-benefit.entity.js';
+import { MembershipPlanBenefit } from '../modules/memberships/entities/membership-plan-benefit.entity.js';
+import { StudentMembership } from '../modules/memberships/entities/student-membership.entity.js';
+import { MembershipStatusHistory } from '../modules/memberships/entities/membership-status-history.entity.js';
+import { SubscriptionPlan } from '../modules/subscriptions/entities/subscription-plan.entity.js';
+import { SubscriptionPlanFeature } from '../modules/subscriptions/entities/subscription-plan-feature.entity.js';
+import { Subscription } from '../modules/subscriptions/entities/subscription.entity.js';
+import { SubscriptionBillingCycle } from '../modules/subscriptions/entities/subscription-billing-cycle.entity.js';
+import { SubscriptionStatusHistory } from '../modules/subscriptions/entities/subscription-status-history.entity.js';
 
 export default new DataSource({
   type: 'postgres',
@@ -50,6 +70,26 @@ export default new DataSource({
     BatchTrainer,
     BatchSchedule,
     BatchStatusHistory,
+    Enrollment,
+    EnrollmentStatusHistory,
+    Payment,
+    PaymentStatusHistory,
+    PaymentRefund,
+    PaymentRefundStatusHistory,
+    Invoice,
+    InvoiceItem,
+    InvoiceStatusHistory,
+    PaymentReceipt,
+    MembershipPlan,
+    MembershipBenefit,
+    MembershipPlanBenefit,
+    StudentMembership,
+    MembershipStatusHistory,
+    SubscriptionPlan,
+    SubscriptionPlanFeature,
+    Subscription,
+    SubscriptionBillingCycle,
+    SubscriptionStatusHistory,
   ],
   migrations: ['src/database/migrations/*{.ts,.js}'],
 

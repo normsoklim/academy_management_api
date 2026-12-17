@@ -40,11 +40,31 @@ const modules: Record<string, string[]> = {
 
   attendance: ['create', 'read', 'update', 'delete'],
 
-  enrollments: ['create', 'read', 'update', 'delete'],
+  enrollments: ['create', 'read', 'update', 'delete', 'change_status'],
 
-  payments: ['create', 'read', 'update', 'refund'],
+  membership_plans: ['create', 'read', 'update'],
 
-  invoices: ['create', 'read', 'update', 'delete'],
+  memberships: ['purchase', 'read', 'cancel', 'renew'],
+
+  subscription_plans: ['create', 'read', 'update'],
+
+  subscriptions: [
+    'create',
+    'read',
+    'cancel',
+    'retry_payment',
+    'manage',
+  ],
+
+  payments: ['create', 'read', 'update', 'verify', 'refund'],
+
+  'payments.reports': ['read'],
+
+  refunds: ['create', 'approve', 'process'],
+
+  invoices: ['create', 'read', 'update', 'delete', 'void'],
+
+  receipts: ['read'],
 
   reports: ['read', 'export'],
 

@@ -1,0 +1,38 @@
+
+=== Bakong KHQR e2e ===
+  PASS: login returns accessToken
+  PASS: found enrollments
+  balanced enrollment 0317c2b5-8461-446a-a9e6-5490b5291edc available=130.00 final=130.00
+  balanced enrollment 867b25f2-cb50-4247-9486-c7efc01dc399 available=30.00 final=130.00
+  balanced enrollment 1373f5a5-fd69-4683-9811-f7b544c0d57f available=40.00 final=130.00
+  PASS: found 3 enrollments with balance
+  enrollmentIds: 0317c2b5-8461-446a-a9e6-5490b5291edc 867b25f2-cb50-4247-9486-c7efc01dc399 1373f5a5-fd69-4683-9811-f7b544c0d57f
+  PASS: create Bakong payment (201/200)
+  PASS: payment provider=bakong
+  PASS: payment method=khqr
+  PASS: payment status=pending
+  paymentId: 3023c821-2d38-46b3-a84f-ebcb3031dc41 number: PAY-2026-000062
+  PASS: generate QR (200/201)
+  PASS: QR has qrImage (data URL)
+  PASS: QR has qrString
+  PASS: QR has md5 (32 hex)
+  PASS: QR has transactionId
+  PASS: QR has expiresAt
+  PASS: QR amount matches
+  qrString: 000201|01|12|norm_soklim@bkrt|Academy Management System|PHNOM PENH|10.00|USD|BK3EA3D5A8998B4EA5B81F|2026-12-17T09:57:39.133Z
+  md5: 2eda061b0874db2ad402ca2809ad0e33
+  expiresAt: 2026-12-17T09:57:39.133Z
+  PASS: simulate success (200/201)
+  PASS: payment now succeeded
+  PASS: GET payment status=succeeded
+  PASS: create second payment
+  PASS: generate QR for payment2
+  PASS: simulate failed (200/201)
+  PASS: payment2 now failed
+  PASS: create third payment
+  PASS: generate QR for payment3
+  PASS: simulate cancelled (200/201)
+  PASS: payment3 now cancelled
+  PASS: re-simulate success still 200/201
+
+=== Result: 26 passed, 0 failed ===
