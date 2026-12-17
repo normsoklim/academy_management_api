@@ -1,13 +1,16 @@
-
 import {
   Column,
   CreateDateColumn,
   DeleteDateColumn,
   Entity,
   Index,
+  OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+
+import { UserRole } from '../../roles/entities/user-role.entity.js';
+import type { UserRole as UserRoleType } from '../../roles/entities/user-role.entity.js';
 
 export enum UserStatus {
   ACTIVE = 'active',
@@ -108,6 +111,9 @@ export class User {
     select: false,
   })
   googleId: string | null;
+
+  @OneToMany(() => UserRole, (userRole) => userRole.user)
+  userRoles: UserRoleType[];
 
   @CreateDateColumn({
     type: 'timestamp with time zone',

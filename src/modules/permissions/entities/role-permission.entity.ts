@@ -6,45 +6,56 @@ import {
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
-  UpdateDateColumn,
 } from 'typeorm';
 
 import { Role } from '../../roles/entities/role.entity.js';
+import type { Role as RoleType } from '../../roles/entities/role.entity.js';
 import { Permission } from './permission.entity.js';
+import type { Permission as PermissionType } from './permission.entity.js';
 
 /**
  * Links a role to a permission. The unique constraint prevents the same
  * permission being attached to a role more than once.
+ *
+ * `onDelete: RESTRICT` on the permission relation prevents deleting a permission
+ * while it is still assigned to a role; deleting a role cascades away its
+ * permission links.
  */
 @Entity('role_permissions')
-@Index('UQ_role_permissions_role_permission', ['role', 'permission'], {
+@Index('UQ_role_permissions_role_permission', ['roleId', 'permissionId'], {
   unique: true,
 })
+@Index('IDX_role_permissions_permission_id', ['permissionId'])
 export class RolePermission {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @ManyToOne(() => Role, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'roleId' })
-  role: Role;
+  @Column({ type: 'uuid' })
+  roleId: string;
 
-  @ManyToOne(() => Permission, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'permissionId' })
-  permission: Permission;
+  @Column({ type: 'uuid' })
+  permissionId: string;
 
-  @Column({
-    type: 'timestamp with time zone',
-    default: () => 'now()',
+  @ManyToOne(() => Role, (role) => role.rolePermissions, {
+    nullable: false,
+    onDelete: 'CASCADE',
   })
+  @JoinColumn({
+    name: 'roleId',
+    foreignKeyConstraintName: 'FK_role_permissions_role',
+  })
+  role: RoleType;
+
+  @ManyToOne(() => Permission, (permission) => permission.rolePermissions, {
+    nullable: false,
+    onDelete: 'RESTRICT',
+  })
+  @JoinColumn({
+    name: 'permissionId',
+    foreignKeyConstraintName: 'FK_role_permissions_permission',
+  })
+  permission: PermissionType;
+
+  @CreateDateColumn({ type: 'timestamptz' })
   assignedAt: Date;
-
-  @CreateDateColumn({
-    type: 'timestamp with time zone',
-  })
-  createdAt: Date;
-
-  @UpdateDateColumn({
-    type: 'timestamp with time zone',
-  })
-  updatedAt: Date;
 }

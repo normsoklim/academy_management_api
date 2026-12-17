@@ -1,0 +1,172 @@
+import type { EntityManager } from 'typeorm';
+
+import { Permission } from '../../modules/permissions/entities/permission.entity.js';
+import { RolePermission } from '../../modules/permissions/entities/role-permission.entity.js';
+import { Role } from '../../modules/roles/entities/role.entity.js';
+
+const rolePermissionMap: Record<string, string[]> = {
+  SUPER_ADMIN: ['*'],
+
+  ADMIN: [
+    'dashboard.*',
+    'users.*',
+    'students.*',
+    'trainers.*',
+    'courses.*',
+    'batches.*',
+    'schedules.*',
+    'attendance.*',
+    'enrollments.*',
+    'payments.*',
+    'invoices.*',
+    'reports.*',
+    'events.*',
+    'notifications.*',
+    'learning.*',
+    'certificates.*',
+    'settings.*',
+  ],
+
+  ACADEMIC_MANAGER: [
+    'dashboard.read',
+    'students.*',
+    'trainers.read',
+    'courses.*',
+    'batches.*',
+    'schedules.*',
+    'attendance.*',
+    'enrollments.*',
+    'events.*',
+    'learning.*',
+    'certificates.read',
+    'reports.read',
+    'reports.export',
+  ],
+
+  TRAINER: [
+    'dashboard.read',
+    'students.read',
+    'courses.read',
+    'batches.read',
+    'schedules.read',
+    'attendance.create',
+    'attendance.read',
+    'attendance.update',
+    'learning.read',
+    'learning.update',
+    'certificates.read',
+  ],
+
+  ACCOUNTANT: [
+    'dashboard.read',
+    'students.read',
+    'enrollments.read',
+    'payments.create',
+    'payments.read',
+    'payments.update',
+    'payments.refund',
+    'invoices.create',
+    'invoices.read',
+    'invoices.update',
+    'reports.read',
+    'reports.export',
+  ],
+
+  STUDENT: [
+    'dashboard.read',
+    'courses.read',
+    'schedules.read',
+    'enrollments.read',
+    'payments.read',
+    'invoices.read',
+    'learning.read',
+    'certificates.read',
+    'events.read',
+  ],
+};
+
+export async function seedRolePermissions(
+  manager: EntityManager,
+): Promise<void> {
+  const roleRepository = manager.getRepository(Role);
+  const permissionRepository = manager.getRepository(Permission);
+  const rolePermissionRepository =
+    manager.getRepository(RolePermission);
+
+  const roles = await roleRepository.find();
+
+  const permissions = await permissionRepository.find();
+
+  const permissionByCode = new Map(
+    permissions.map((permission) => [permission.code, permission]),
+  );
+
+  const existingAssignments = await rolePermissionRepository.find();
+
+  const existingKeys = new Set(
+    existingAssignments.map(
+      (item) => `${item.roleId}:${item.permissionId}`,
+    ),
+  );
+
+  const assignments: RolePermission[] = [];
+
+  for (const [roleCode, patterns] of Object.entries(
+    rolePermissionMap,
+  )) {
+    const role = roles.find((item) => item.code === roleCode);
+
+    if (!role) {
+      throw new Error(`Role not found: ${roleCode}`);
+    }
+
+    const selectedCodes = new Set<string>();
+
+    if (patterns.includes('*')) {
+      permissions.forEach((permission) =>
+        selectedCodes.add(permission.code),
+      );
+    } else {
+      for (const pattern of patterns) {
+        if (pattern.endsWith('.*')) {
+          const moduleName = pattern.slice(0, -2);
+
+          permissions
+            .filter((permission) => permission.module === moduleName)
+            .forEach((permission) =>
+              selectedCodes.add(permission.code),
+            );
+        } else {
+          selectedCodes.add(pattern);
+        }
+      }
+    }
+
+    for (const code of selectedCodes) {
+      const permission = permissionByCode.get(code);
+
+      if (!permission) {
+        throw new Error(`Permission not found: ${code}`);
+      }
+
+      const key = `${role.id}:${permission.id}`;
+
+      if (!existingKeys.has(key)) {
+        assignments.push(
+          rolePermissionRepository.create({
+            roleId: role.id,
+            permissionId: permission.id,
+          }),
+        );
+
+        existingKeys.add(key);
+      }
+    }
+  }
+
+  if (assignments.length > 0) {
+    await rolePermissionRepository.save(assignments);
+  }
+
+  console.log('Role permissions seeded successfully');
+}

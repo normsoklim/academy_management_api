@@ -33,6 +33,7 @@ function buildUser(overrides: Partial<User> = {}): User {
     createdAt: new Date('2026-12-16T00:00:00.000Z'),
     updatedAt: new Date('2026-12-16T00:00:00.000Z'),
     deletedAt: null,
+    userRoles: [],
     ...overrides,
   };
 }
