@@ -16,6 +16,7 @@ const scopePolicies: Record<string, Record<string, DataScope>> = {
     'students.*': DataScope.ALL,
     'trainers.*': DataScope.ALL,
     'courses.*': DataScope.ALL,
+    'course_categories.*': DataScope.ALL,
     'batches.*': DataScope.ALL,
     'schedules.*': DataScope.ALL,
     'attendance.*': DataScope.ALL,
@@ -28,6 +29,7 @@ const scopePolicies: Record<string, Record<string, DataScope>> = {
     'students.*': DataScope.ASSIGNED,
     'trainers.*': DataScope.OWN,
     'courses.*': DataScope.ASSIGNED,
+    'course_categories.*': DataScope.ALL,
     'batches.*': DataScope.ASSIGNED,
     'schedules.*': DataScope.ASSIGNED,
     'attendance.*': DataScope.ASSIGNED,
@@ -36,6 +38,8 @@ const scopePolicies: Record<string, Record<string, DataScope>> = {
   ACCOUNTANT: {
     'students.read': DataScope.ALL,
     'trainers.read': DataScope.ALL,
+    'courses.read': DataScope.ALL,
+    'course_categories.read': DataScope.ALL,
     'payments.*': DataScope.ALL,
     'invoices.*': DataScope.ALL,
     'reports.*': DataScope.ALL,
@@ -44,6 +48,7 @@ const scopePolicies: Record<string, Record<string, DataScope>> = {
   STUDENT: {
     'students.*': DataScope.OWN,
     'courses.*': DataScope.OWN,
+    'course_categories.*': DataScope.ALL,
     'batches.*': DataScope.OWN,
     'attendance.*': DataScope.OWN,
     'enrollments.*': DataScope.OWN,

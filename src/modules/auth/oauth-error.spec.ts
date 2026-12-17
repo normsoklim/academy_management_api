@@ -1,5 +1,3 @@
-import { describe, expect, it } from 'vitest';
-
 import { describeOAuthError } from './oauth-error.js';
 
 describe('describeOAuthError', () => {

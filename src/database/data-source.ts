@@ -1,6 +1,16 @@
-
 import 'dotenv/config';
 import { DataSource } from 'typeorm';
+
+import { User } from '../modules/users/entities/user.entity.js';
+import { Trainer } from '../modules/trainers/entities/trainer.entity.js';
+import { Student } from '../modules/students/entities/student.entity.js';
+import { Role } from '../modules/roles/entities/role.entity.js';
+import { UserRole } from '../modules/roles/entities/user-role.entity.js';
+import { Permission } from '../modules/permissions/entities/permission.entity.js';
+import { RolePermission } from '../modules/permissions/entities/role-permission.entity.js';
+import { AuditLog } from '../modules/audit-logs/entities/audit-log.entity.js';
+import { Course } from '../modules/courses/entities/course.entity.js';
+import { CourseCategory } from '../modules/courses/entities/course-category.entity.js';
 
 export default new DataSource({
   type: 'postgres',
@@ -16,7 +26,23 @@ export default new DataSource({
       ? { rejectUnauthorized: true }
       : false,
 
-  entities: ['src/modules/**/*.entity{.ts,.js}'],
+  // Explicit entity list instead of a directory glob. The glob is loaded by
+  // TypeORM's directory scanner, which imports the entity files eagerly and
+  // trips over the circular Course <-> CourseCategory import under ts-node ESM
+  // ("Cannot access 'CourseCategory' before initialization"). Explicit imports
+  // let the circular lazy relations resolve before metadata is built.
+  entities: [
+    User,
+    Trainer,
+    Student,
+    Role,
+    UserRole,
+    Permission,
+    RolePermission,
+    AuditLog,
+    Course,
+    CourseCategory,
+  ],
   migrations: ['src/database/migrations/*{.ts,.js}'],
 
   synchronize: false,
