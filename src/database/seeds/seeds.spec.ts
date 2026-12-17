@@ -92,10 +92,10 @@ describe('database seeds', () => {
     await seedPermissions(manager);
     await seedPermissions(manager);
 
-    expect(repository.save).toHaveBeenCalledTimes(71);
-    expect(rows).toHaveLength(71);
+    expect(repository.save).toHaveBeenCalledTimes(74);
+    expect(rows).toHaveLength(74);
     expect(new Set(rows.map((permission) => permission.code)).size).toBe(
-      71,
+      74,
     );
 
     const createStudent = rows.find(
@@ -154,7 +154,7 @@ describe('database seeds', () => {
     await seedRolePermissions(manager);
 
     expect(rolePermissionRepository.save).toHaveBeenCalledTimes(1);
-    expect(rolePermissionRows).toHaveLength(218);
+    expect(rolePermissionRows).toHaveLength(229);
 
     const codesFor = (roleCode: string): string[] => {
       const role = roleRows.find((item) => item.code === roleCode);
@@ -172,15 +172,18 @@ describe('database seeds', () => {
       return permissionCodes.sort((a, b) => a.localeCompare(b));
     };
 
-    expect(codesFor('SUPER_ADMIN')).toHaveLength(71);
+    expect(codesFor('SUPER_ADMIN')).toHaveLength(74);
     expect(codesFor('SUPER_ADMIN')).toContain('audit_logs.read');
-    expect(codesFor('ADMIN')).toHaveLength(64);
+    expect(codesFor('ADMIN')).toHaveLength(67);
     expect(codesFor('ADMIN')).toContain('audit_logs.read');
     expect(codesFor('ADMIN')).toContain('courses.publish');
     expect(codesFor('ADMIN')).toContain('course_categories.update');
+    expect(codesFor('ADMIN')).toContain('batches.change_status');
+    expect(codesFor('ADMIN')).toContain('batches.assign_trainers');
+    expect(codesFor('ADMIN')).toContain('batches.manage_schedules');
     expect(codesFor('ADMIN')).not.toContain('roles.read');
     expect(codesFor('ADMIN')).not.toContain('permissions.read');
-    expect(codesFor('ACADEMIC_MANAGER')).toHaveLength(43);
+    expect(codesFor('ACADEMIC_MANAGER')).toHaveLength(46);
     expect(codesFor('ACADEMIC_MANAGER')).not.toContain('audit_logs.read');
     expect(codesFor('ACADEMIC_MANAGER')).not.toContain('students.delete');
     expect(codesFor('ACADEMIC_MANAGER')).toContain('trainers.create');
@@ -191,6 +194,9 @@ describe('database seeds', () => {
     expect(codesFor('ACADEMIC_MANAGER')).toContain(
       'course_categories.create',
     );
+    expect(codesFor('ACADEMIC_MANAGER')).toContain('batches.change_status');
+    expect(codesFor('ACADEMIC_MANAGER')).toContain('batches.assign_trainers');
+    expect(codesFor('ACADEMIC_MANAGER')).toContain('batches.manage_schedules');
     expect(codesFor('TRAINER')).toHaveLength(14);
     expect(codesFor('TRAINER')).toContain('trainers.read');
     expect(codesFor('TRAINER')).toContain('trainers.update');
@@ -200,15 +206,19 @@ describe('database seeds', () => {
     expect(codesFor('TRAINER')).not.toContain('courses.create');
     expect(codesFor('TRAINER')).toContain('course_categories.read');
     expect(codesFor('TRAINER')).not.toContain('course_categories.create');
-    expect(codesFor('ACCOUNTANT')).toHaveLength(15);
+    expect(codesFor('TRAINER')).toContain('batches.read');
+    expect(codesFor('TRAINER')).not.toContain('batches.create');
+    expect(codesFor('ACCOUNTANT')).toHaveLength(16);
     expect(codesFor('ACCOUNTANT')).toContain('trainers.read');
     expect(codesFor('ACCOUNTANT')).toContain('courses.read');
     expect(codesFor('ACCOUNTANT')).toContain('course_categories.read');
+    expect(codesFor('ACCOUNTANT')).toContain('batches.read');
     expect(codesFor('ACCOUNTANT')).not.toContain('audit_logs.read');
-    expect(codesFor('STUDENT')).toHaveLength(11);
+    expect(codesFor('STUDENT')).toHaveLength(12);
     expect(codesFor('STUDENT')).toContain('students.read');
     expect(codesFor('STUDENT')).toContain('courses.read');
     expect(codesFor('STUDENT')).toContain('course_categories.read');
+    expect(codesFor('STUDENT')).toContain('batches.read');
     expect(codesFor('STUDENT')).not.toContain('audit_logs.read');
   });
 

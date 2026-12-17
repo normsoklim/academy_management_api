@@ -17,7 +17,9 @@ import { AuditLogsModule } from './modules/audit-logs/audit-logs.module.js';
 import { StudentsModule } from './modules/students/students.module.js';
 import { TrainersModule } from './modules/trainers/trainers.module.js';
 import { CoursesModule } from './modules/courses/courses.module.js';
+import { BatchesModule } from './modules/batches/batches.module.js';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware.js';
+
 
 @Module({
   imports: [
@@ -40,6 +42,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
     StudentsModule,
     TrainersModule,
     CoursesModule,
+    BatchesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

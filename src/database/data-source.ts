@@ -11,6 +11,10 @@ import { RolePermission } from '../modules/permissions/entities/role-permission.
 import { AuditLog } from '../modules/audit-logs/entities/audit-log.entity.js';
 import { Course } from '../modules/courses/entities/course.entity.js';
 import { CourseCategory } from '../modules/courses/entities/course-category.entity.js';
+import { Batch } from '../modules/batches/entities/batch.entity.js';
+import { BatchTrainer } from '../modules/batches/entities/batch-trainer.entity.js';
+import { BatchSchedule } from '../modules/batches/entities/batch-schedule.entity.js';
+import { BatchStatusHistory } from '../modules/batches/entities/batch-status-history.entity.js';
 
 export default new DataSource({
   type: 'postgres',
@@ -42,6 +46,10 @@ export default new DataSource({
     AuditLog,
     Course,
     CourseCategory,
+    Batch,
+    BatchTrainer,
+    BatchSchedule,
+    BatchStatusHistory,
   ],
   migrations: ['src/database/migrations/*{.ts,.js}'],
 

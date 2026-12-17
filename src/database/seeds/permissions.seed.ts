@@ -26,7 +26,15 @@ const modules: Record<string, string[]> = {
 
   course_categories: ['create', 'read', 'update'],
 
-  batches: ['create', 'read', 'update', 'delete'],
+  batches: [
+    'create',
+    'read',
+    'update',
+    'delete',
+    'change_status',
+    'assign_trainers',
+    'manage_schedules',
+  ],
 
   schedules: ['create', 'read', 'update', 'delete'],
 
