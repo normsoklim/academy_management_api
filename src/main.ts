@@ -1,24 +1,25 @@
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module.js';
-import { ValidationPipe } from '@nestjs/common';
+import {
+  BadRequestException,
+  ValidationPipe,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { HttpAdapterHost, Reflector } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { AppModule } from './app.module.js';
+import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
+import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
+import { AppLogger } from './common/utils/logger.util.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   const configService = app.get(ConfigService);
 
-  const apiPrefix = configService.get<string>
-  (
-    'API_PREFIX', 
-    'api/v1'
-  );
+  const apiPrefix = configService.get<string>('API_PREFIX', 'api/v1');
   const port = configService.get<number>('PORT', 4000);
 
-  const frontendUrl = configService.get<string>(
-    'FRONTEND_URL',
-  );
+  const frontendUrl = configService.get<string>('FRONTEND_URL');
   app.setGlobalPrefix(apiPrefix);
 
   app.enableCors({
@@ -31,7 +32,29 @@ async function bootstrap() {
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
+
+      exceptionFactory: (errors) => {
+        const details = errors.map((error) => ({
+          field: error.property,
+          messages: Object.values(error.constraints ?? {}),
+        }));
+
+        return new BadRequestException({
+          message: 'Validation failed.',
+          details,
+        });
+      },
     }),
+  );
+
+  // Global response interceptor
+  app.useGlobalInterceptors(
+    new ResponseInterceptor(app.get(Reflector)),
+  );
+
+  // Global exception filter
+  app.useGlobalFilters(
+    new HttpExceptionFilter(app.get(HttpAdapterHost)),
   );
 
   const swaggerConfig = new DocumentBuilder()
@@ -46,10 +69,10 @@ async function bootstrap() {
 
   await app.listen(port, '0.0.0.0');
 
-  console.log(
+  AppLogger.log(
     `A&A-AMS API running at http://localhost:${port}/${apiPrefix}`,
+    'Bootstrap',
   );
 }
-
 
 void bootstrap();

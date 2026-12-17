@@ -30,6 +30,9 @@ import type { OAuthFailureRequest } from './guards/google-auth.guard.js';
 import { describeOAuthError } from './oauth-error.js';
 import { GoogleProfile } from './strategies/google.strategy.js';
 import type { AuthenticatedUser } from './strategies/jwt.strategy.js';
+import { getRequestInfo } from '../../common/request-info.js';
+import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
+import { SkipResponseTransform } from '../../common/decorators/skip-response-transform.decorator.js';
 
 interface AuthenticatedRequest extends Request {
   user: AuthenticatedUser;
@@ -47,6 +50,7 @@ export class AuthController {
 
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
+  @ResponseMessage('Account registered successfully. Please verify your email.')
   @ApiOperation({ summary: 'Register a new account' })
   @ApiResponse({ status: 201, description: 'Account created; verify your email' })
   @ApiResponse({ status: 409, description: 'Email is already registered' })
@@ -56,6 +60,7 @@ export class AuthController {
 
   @Post('verify-email')
   @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Email verified successfully.')
   @ApiOperation({ summary: 'Verify an email address with its OTP code' })
   @ApiResponse({ status: 200, description: 'Email verified; token issued' })
   @ApiResponse({ status: 400, description: 'Invalid, expired, or used code' })
@@ -66,6 +71,9 @@ export class AuthController {
 
   @Post('resend-verification')
   @HttpCode(HttpStatus.OK)
+  @ResponseMessage(
+    'If an account exists and is unverified, a new code has been sent.',
+  )
   @ApiOperation({ summary: 'Request a new verification code' })
   @ApiResponse({ status: 200, description: 'Code sent (if applicable)' })
   @ApiResponse({ status: 400, description: 'Resend cooldown active' })
@@ -75,15 +83,17 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Login successful.')
   @ApiOperation({ summary: 'Log in with email and password' })
   @ApiResponse({ status: 200, description: 'Login successful' })
   @ApiResponse({ status: 401, description: 'Invalid email or password' })
-  login(@Body() dto: LoginDto) {
-    return this.authService.login(dto);
+  login(@Body() dto: LoginDto, @Req() request: Request) {
+    return this.authService.login(dto, getRequestInfo(request));
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('me')
+  @ResponseMessage('Profile retrieved successfully.')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get the authenticated user' })
   @ApiResponse({ status: 200, description: 'Current user profile' })
@@ -93,6 +103,7 @@ export class AuthController {
   }
 
   @Get('google')
+  @SkipResponseTransform()
   @UseGuards(GoogleAuthGuard)
   @ApiOperation({
     summary: 'Start Google OAuth sign-in',
@@ -104,6 +115,7 @@ export class AuthController {
   }
 
   @Get('google/callback')
+  @SkipResponseTransform()
   @UseGuards(GoogleAuthGuard)
   @ApiOperation({ summary: 'Handle the Google OAuth callback' })
   async googleCallback(
@@ -126,7 +138,10 @@ export class AuthController {
     }
 
     try {
-      const authResponse = await this.authService.googleLogin(request.user);
+      const authResponse = await this.authService.googleLogin(
+        request.user,
+        getRequestInfo(request),
+      );
 
       // NOTE: the token travels in the query string for this first integration.
       // A production setup should prefer an HttpOnly cookie or a one-time code

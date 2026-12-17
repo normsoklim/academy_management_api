@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -11,6 +12,7 @@ import { AuthService } from './auth.service.js';
 import { OtpService } from './otp.service.js';
 import { UsersService } from '../users/users.service.js';
 import { MailService } from '../mail/mail.service.js';
+import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { GoogleProfile } from './strategies/google.strategy.js';
 import { User, UserStatus } from '../users/entities/user.entity.js';
 
@@ -60,6 +62,7 @@ describe('AuthService', () => {
     verifyEmail: ReturnType<typeof vi.fn>;
   };
   let jwtService: { signAsync: ReturnType<typeof vi.fn> };
+  let auditLogsService: { record: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     usersService = {
@@ -79,6 +82,9 @@ describe('AuthService', () => {
       verifyEmail: vi.fn(),
     };
     jwtService = { signAsync: vi.fn().mockResolvedValue('signed-token') };
+    auditLogsService = {
+      record: vi.fn().mockResolvedValue(undefined),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -95,6 +101,7 @@ describe('AuthService', () => {
           },
         },
         { provide: MailService, useValue: {} },
+        { provide: AuditLogsService, useValue: auditLogsService },
       ],
     }).compile();
 
@@ -169,7 +176,11 @@ describe('AuthService', () => {
       );
       usersService.updateLastLogin.mockResolvedValue(undefined);
 
-      const result = await service.login(dto);
+      const result = await service.login(dto, {
+        ipAddress: '203.0.113.10',
+        userAgent: 'vitest-agent',
+        requestId: 'request-1',
+      });
 
       expect(usersService.updateLastLogin).toHaveBeenCalledWith(
         USER_ID,
@@ -177,6 +188,16 @@ describe('AuthService', () => {
       );
       expect(result.accessToken).toBe('signed-token');
       expect(result.user.status).toBe(UserStatus.ACTIVE);
+      expect(auditLogsService.record).toHaveBeenCalledWith({
+        actorUserId: USER_ID,
+        action: 'LOGIN_SUCCESS',
+        entityType: 'AUTHENTICATION',
+        entityId: USER_ID,
+        description: 'User logged in successfully.',
+        ipAddress: '203.0.113.10',
+        userAgent: 'vitest-agent',
+        requestId: 'request-1',
+      });
     });
 
     it('rejects an unknown email', async () => {
@@ -186,6 +207,31 @@ describe('AuthService', () => {
         UnauthorizedException,
       );
       expect(usersService.updateLastLogin).not.toHaveBeenCalled();
+      expect(auditLogsService.record).toHaveBeenCalledWith({
+        actorUserId: null,
+        action: 'LOGIN_FAILED',
+        entityType: 'AUTHENTICATION',
+        description: 'Failed login attempt.',
+        metadata: {
+          reason: 'INVALID_CREDENTIALS',
+        },
+      });
+    });
+
+    it('does not turn a failed login into a server error when audit logging fails', async () => {
+      const errorSpy = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+      usersService.findByEmailForAuth.mockResolvedValue(null);
+      auditLogsService.record.mockRejectedValue(
+        new Error('audit database unavailable'),
+      );
+
+      await expect(service.login(dto)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(errorSpy).toHaveBeenCalled();
+      errorSpy.mockRestore();
     });
 
     it('rejects a user without a password hash', async () => {
@@ -212,6 +258,13 @@ describe('AuthService', () => {
         service.login({ ...dto, password: 'WrongPassword123' }),
       ).rejects.toBeInstanceOf(UnauthorizedException);
       expect(usersService.updateLastLogin).not.toHaveBeenCalled();
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: null,
+          action: 'LOGIN_FAILED',
+          metadata: { reason: 'INVALID_CREDENTIALS' },
+        }),
+      );
     });
 
     it('rejects an unverified account with a verification prompt', async () => {
@@ -228,6 +281,12 @@ describe('AuthService', () => {
         'Please verify your email address',
       );
       expect(usersService.updateLastLogin).not.toHaveBeenCalled();
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'LOGIN_FAILED',
+          metadata: { reason: 'EMAIL_NOT_VERIFIED' },
+        }),
+      );
     });
 
     it('rejects a suspended account', async () => {
@@ -244,6 +303,12 @@ describe('AuthService', () => {
         UnauthorizedException,
       );
       expect(usersService.updateLastLogin).not.toHaveBeenCalled();
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'LOGIN_FAILED',
+          metadata: { reason: 'ACCOUNT_INACTIVE' },
+        }),
+      );
     });
   });
 
@@ -312,6 +377,14 @@ describe('AuthService', () => {
       });
       expect(result.accessToken).toBe('signed-token');
       expect(result.user.email).toBe('google@example.com');
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: result.user.id,
+          action: 'LOGIN_SUCCESS',
+          entityType: 'AUTHENTICATION',
+          metadata: { provider: 'google' },
+        }),
+      );
     });
 
     it('links an existing account instead of creating a duplicate', async () => {
@@ -347,6 +420,16 @@ describe('AuthService', () => {
         UnauthorizedException,
       );
       expect(usersService.linkGoogleAccount).not.toHaveBeenCalled();
+      expect(auditLogsService.record).toHaveBeenCalledWith({
+        actorUserId: null,
+        action: 'LOGIN_FAILED',
+        entityType: 'AUTHENTICATION',
+        description: 'Failed login attempt.',
+        metadata: {
+          reason: 'ACCOUNT_INACTIVE',
+          provider: 'google',
+        },
+      });
     });
 
     it('requests verification when Google did not confirm the email', async () => {
@@ -365,6 +448,16 @@ describe('AuthService', () => {
       );
       expect(otpService.requestVerification).toHaveBeenCalledWith(
         'google@example.com',
+      );
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: null,
+          action: 'LOGIN_FAILED',
+          metadata: {
+            reason: 'EMAIL_NOT_VERIFIED',
+            provider: 'google',
+          },
+        }),
       );
     });
 

@@ -9,13 +9,30 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Req,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { Request } from 'express';
 
 import { UsersService } from './users.service.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { User } from './entities/user.entity.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { getRequestInfo } from '../../common/request-info.js';
+import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
+
+interface AuthenticatedRequest extends Request {
+  user: {
+    id: string;
+  };
+}
 
 @ApiTags('Users')
 @Controller('users')
@@ -23,6 +40,7 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Post()
+  @ResponseMessage('User created successfully.')
   @ApiOperation({ summary: 'Create a user' })
   @ApiResponse({ status: 201, description: 'User created successfully' })
   @ApiResponse({ status: 409, description: 'Email is already registered' })
@@ -31,6 +49,7 @@ export class UsersController {
   }
 
   @Get()
+  @ResponseMessage('Users retrieved successfully.')
   @ApiOperation({ summary: 'Get all users' })
   @ApiResponse({ status: 200, description: 'List of users' })
   findAll(): Promise<User[]> {
@@ -38,6 +57,7 @@ export class UsersController {
   }
 
   @Get(':id')
+  @ResponseMessage('User retrieved successfully.')
   @ApiOperation({ summary: 'Get a user by ID' })
   @ApiResponse({ status: 200, description: 'User found' })
   @ApiResponse({ status: 404, description: 'User not found' })
@@ -46,6 +66,9 @@ export class UsersController {
   }
 
   @Patch(':id')
+  @ResponseMessage('User updated successfully.')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Update a user' })
   @ApiResponse({ status: 200, description: 'User updated successfully' })
   @ApiResponse({ status: 404, description: 'User not found' })
@@ -53,8 +76,14 @@ export class UsersController {
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() data: UpdateUserDto,
+    @Req() request: AuthenticatedRequest,
   ): Promise<User> {
-    return this.usersService.update(id, data);
+    return this.usersService.update(
+      id,
+      data,
+      request.user.id,
+      getRequestInfo(request),
+    );
   }
 
   @Delete(':id')

@@ -40,6 +40,18 @@ const modules: Record<string, string[]> = {
   certificates: ['create', 'read', 'revoke'],
 
   settings: ['read', 'update'],
+
+  audit_logs: ['read'],
+};
+
+const permissionOverrides: Record<
+  string,
+  { name: string; description: string }
+> = {
+  'audit_logs.read': {
+    name: 'Read Audit Logs',
+    description: 'View system audit history',
+  },
 };
 
 function formatPermissionName(code: string): string {
@@ -63,12 +75,16 @@ export async function seedPermissions(
       });
 
       if (!existing) {
+        const override = permissionOverrides[code];
+
         await repository.save(
           repository.create({
-            name: formatPermissionName(code),
+            name: override?.name ?? formatPermissionName(code),
             code,
             module: moduleName,
-            description: `Allows ${action} access to ${moduleName}`,
+            description:
+              override?.description ??
+              `Allows ${action} access to ${moduleName}`,
           }),
         );
       }

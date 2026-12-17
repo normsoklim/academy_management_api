@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 
 import { Role } from './entities/role.entity.js';
 import { UserRole } from './entities/user-role.entity.js';
@@ -14,6 +14,8 @@ import { User } from '../users/entities/user.entity.js';
 
 import { CreateRoleDto } from './dto/create-role.dto.js';
 import { UpdateRoleDto } from './dto/update-role.dto.js';
+import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
+import type { AuditRequestInfo } from '../../common/request-info.js';
 
 /** PostgreSQL error code for a unique-constraint violation. */
 const UNIQUE_VIOLATION = '23505';
@@ -38,11 +40,21 @@ export class RolesService {
 
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+
+    private readonly dataSource: DataSource,
+    private readonly auditLogsService: AuditLogsService,
   ) {}
 
   // Check whether the requesting user is a Super Admin.
-  private async assertSuperAdmin(actorUserId: string): Promise<void> {
-    const assignment = await this.userRoleRepository.findOne({
+  private async assertSuperAdmin(
+    actorUserId: string,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const repository = manager
+      ? manager.getRepository(UserRole)
+      : this.userRoleRepository;
+
+    const assignment = await repository.findOne({
       where: {
         userId: actorUserId,
         role: {
@@ -53,10 +65,18 @@ export class RolesService {
     });
 
     if (!assignment) {
-      throw new ForbiddenException(
-        'Only Super Admin can manage roles',
-      );
+      throw new ForbiddenException('Only Super Admin can manage roles');
     }
+  }
+
+  private snapshotRole(role: Role): Record<string, unknown> {
+    return {
+      name: role.name,
+      code: role.code,
+      description: role.description ?? null,
+      isActive: role.isActive,
+      isSystem: role.isSystem,
+    };
   }
 
   // Get all roles.
@@ -92,27 +112,47 @@ export class RolesService {
   async create(
     dto: CreateRoleDto,
     actorUserId: string,
+    requestInfo: AuditRequestInfo = {},
   ): Promise<Role> {
-    await this.assertSuperAdmin(actorUserId);
-
-    const existing = await this.roleRepository.findOne({
-      where: { code: dto.code },
-    });
-
-    if (existing) {
-      throw new ConflictException('Role code already exists');
-    }
-
-    const role = this.roleRepository.create({
-      name: dto.name,
-      code: dto.code,
-      description: dto.description ?? null,
-      isSystem: false,
-      isActive: true,
-    });
-
     try {
-      return await this.roleRepository.save(role);
+      return await this.dataSource.transaction(async (manager) => {
+        await this.assertSuperAdmin(actorUserId, manager);
+
+        const roleRepository = manager.getRepository(Role);
+
+        const existing = await roleRepository.findOne({
+          where: { code: dto.code },
+        });
+
+        if (existing) {
+          throw new ConflictException('Role code already exists');
+        }
+
+        const role = roleRepository.create({
+          name: dto.name,
+          code: dto.code,
+          description: dto.description ?? null,
+          isSystem: false,
+          isActive: true,
+        });
+
+        const savedRole = await roleRepository.save(role);
+
+        await this.auditLogsService.record(
+          {
+            actorUserId,
+            action: 'ROLE_CREATED',
+            entityType: 'ROLE',
+            entityId: savedRole.id,
+            description: 'Role created.',
+            newValues: this.snapshotRole(savedRole),
+            ...requestInfo,
+          },
+          manager,
+        );
+
+        return savedRole;
+      });
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException('Role code already exists');
@@ -127,31 +167,60 @@ export class RolesService {
     id: string,
     dto: UpdateRoleDto,
     actorUserId: string,
+    requestInfo: AuditRequestInfo = {},
   ): Promise<Role> {
-    await this.assertSuperAdmin(actorUserId);
-
-    const role = await this.findById(id);
-
-    if (role.isSystem) {
-      throw new ForbiddenException(
-        'System roles cannot be modified',
-      );
-    }
-
-    if (dto.code && dto.code !== role.code) {
-      const duplicate = await this.roleRepository.findOne({
-        where: { code: dto.code },
-      });
-
-      if (duplicate) {
-        throw new ConflictException('Role code already exists');
-      }
-    }
-
-    Object.assign(role, dto);
-
     try {
-      return await this.roleRepository.save(role);
+      return await this.dataSource.transaction(async (manager) => {
+        await this.assertSuperAdmin(actorUserId, manager);
+
+        const roleRepository = manager.getRepository(Role);
+
+        const role = await roleRepository.findOne({
+          where: { id },
+        });
+
+        if (!role) {
+          throw new NotFoundException('Role not found');
+        }
+
+        if (role.isSystem) {
+          throw new ForbiddenException(
+            'System roles cannot be modified',
+          );
+        }
+
+        if (dto.code && dto.code !== role.code) {
+          const duplicate = await roleRepository.findOne({
+            where: { code: dto.code },
+          });
+
+          if (duplicate) {
+            throw new ConflictException('Role code already exists');
+          }
+        }
+
+        const oldValues = this.snapshotRole(role);
+
+        Object.assign(role, dto);
+
+        const savedRole = await roleRepository.save(role);
+
+        await this.auditLogsService.record(
+          {
+            actorUserId,
+            action: 'ROLE_UPDATED',
+            entityType: 'ROLE',
+            entityId: savedRole.id,
+            description: 'Role updated.',
+            oldValues,
+            newValues: this.snapshotRole(savedRole),
+            ...requestInfo,
+          },
+          manager,
+        );
+
+        return savedRole;
+      });
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException('Role code already exists');
@@ -165,34 +234,62 @@ export class RolesService {
   async deactivate(
     id: string,
     actorUserId: string,
+    requestInfo: AuditRequestInfo = {},
   ): Promise<{ message: string }> {
-    await this.assertSuperAdmin(actorUserId);
+    return this.dataSource.transaction(async (manager) => {
+      await this.assertSuperAdmin(actorUserId, manager);
 
-    const role = await this.findById(id);
+      const roleRepository = manager.getRepository(Role);
+      const userRoleRepository = manager.getRepository(UserRole);
 
-    if (role.isSystem) {
-      throw new ForbiddenException(
-        'System roles cannot be deactivated',
+      const role = await roleRepository.findOne({
+        where: { id },
+      });
+
+      if (!role) {
+        throw new NotFoundException('Role not found');
+      }
+
+      if (role.isSystem) {
+        throw new ForbiddenException(
+          'System roles cannot be deactivated',
+        );
+      }
+
+      const assignments = await userRoleRepository.count({
+        where: { roleId: id },
+      });
+
+      if (assignments > 0) {
+        throw new BadRequestException(
+          'Remove all user assignments before deactivating this role',
+        );
+      }
+
+      const oldValues = this.snapshotRole(role);
+
+      role.isActive = false;
+
+      const savedRole = await roleRepository.save(role);
+
+      await this.auditLogsService.record(
+        {
+          actorUserId,
+          action: 'ROLE_DEACTIVATED',
+          entityType: 'ROLE',
+          entityId: id,
+          description: 'Role deactivated.',
+          oldValues,
+          newValues: this.snapshotRole(savedRole),
+          ...requestInfo,
+        },
+        manager,
       );
-    }
 
-    const assignments = await this.userRoleRepository.count({
-      where: { roleId: id },
+      return {
+        message: 'Role deactivated successfully',
+      };
     });
-
-    if (assignments > 0) {
-      throw new BadRequestException(
-        'Remove all user assignments before deactivating this role',
-      );
-    }
-
-    role.isActive = false;
-
-    await this.roleRepository.save(role);
-
-    return {
-      message: 'Role deactivated successfully',
-    };
   }
 
   // Assign a role to a user.
@@ -200,49 +297,74 @@ export class RolesService {
     userId: string,
     roleId: string,
     actorUserId: string,
+    requestInfo: AuditRequestInfo = {},
   ): Promise<UserRole> {
-    await this.assertSuperAdmin(actorUserId);
-
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    const role = await this.roleRepository.findOne({
-      where: {
-        id: roleId,
-        isActive: true,
-      },
-    });
-
-    if (!role) {
-      throw new NotFoundException('Active role not found');
-    }
-
-    const existing = await this.userRoleRepository.findOne({
-      where: {
-        userId,
-        roleId,
-      },
-    });
-
-    if (existing) {
-      throw new ConflictException(
-        'User already has this role',
-      );
-    }
-
-    const assignment = this.userRoleRepository.create({
-      userId,
-      roleId,
-      assignedBy: actorUserId,
-    });
-
     try {
-      return await this.userRoleRepository.save(assignment);
+      return await this.dataSource.transaction(async (manager) => {
+        await this.assertSuperAdmin(actorUserId, manager);
+
+        const userRepository = manager.getRepository(User);
+        const roleRepository = manager.getRepository(Role);
+        const userRoleRepository = manager.getRepository(UserRole);
+
+        const user = await userRepository.findOne({
+          where: { id: userId },
+        });
+
+        if (!user) {
+          throw new NotFoundException('User not found');
+        }
+
+        const role = await roleRepository.findOne({
+          where: {
+            id: roleId,
+            isActive: true,
+          },
+        });
+
+        if (!role) {
+          throw new NotFoundException('Active role not found');
+        }
+
+        const existing = await userRoleRepository.findOne({
+          where: {
+            userId,
+            roleId,
+          },
+        });
+
+        if (existing) {
+          throw new ConflictException('User already has this role');
+        }
+
+        const assignment = userRoleRepository.create({
+          userId,
+          roleId,
+          assignedBy: actorUserId,
+        });
+
+        const savedAssignment = await userRoleRepository.save(assignment);
+
+        await this.auditLogsService.record(
+          {
+            actorUserId,
+            action: 'ROLE_ASSIGNED',
+            entityType: 'USER_ROLE',
+            entityId: savedAssignment.id,
+            description: 'Role assigned to user.',
+            oldValues: null,
+            newValues: {
+              userId,
+              roleId,
+              roleCode: role.code,
+            },
+            ...requestInfo,
+          },
+          manager,
+        );
+
+        return savedAssignment;
+      });
     } catch (error) {
       // The database unique constraint guards against simultaneous requests.
       if (isUniqueViolation(error)) {
@@ -284,46 +406,72 @@ export class RolesService {
     userId: string,
     roleId: string,
     actorUserId: string,
+    requestInfo: AuditRequestInfo = {},
   ): Promise<{ message: string }> {
-    await this.assertSuperAdmin(actorUserId);
+    return this.dataSource.transaction(async (manager) => {
+      await this.assertSuperAdmin(actorUserId, manager);
 
-    const assignment = await this.userRoleRepository.findOne({
-      where: {
+      const userRoleRepository = manager.getRepository(UserRole);
+
+      const assignment = await userRoleRepository.findOne({
+        where: {
+          userId,
+          roleId,
+        },
+        relations: {
+          role: true,
+        },
+      });
+
+      if (!assignment) {
+        throw new NotFoundException('Role assignment not found');
+      }
+
+      if (assignment.role.code === 'SUPER_ADMIN') {
+        const totalSuperAdmins = await userRoleRepository
+          .createQueryBuilder('userRole')
+          .innerJoin('userRole.role', 'role')
+          .where('role.code = :code', {
+            code: 'SUPER_ADMIN',
+          })
+          .andWhere('role.isActive = :active', {
+            active: true,
+          })
+          .getCount();
+
+        if (totalSuperAdmins <= 1) {
+          throw new BadRequestException(
+            'Cannot remove the last Super Admin',
+          );
+        }
+      }
+
+      const oldValues = {
         userId,
         roleId,
-      },
-      relations: {
-        role: true,
-      },
+        roleCode: assignment.role.code,
+      };
+      const assignmentId = assignment.id;
+
+      await userRoleRepository.remove(assignment);
+
+      await this.auditLogsService.record(
+        {
+          actorUserId,
+          action: 'ROLE_REMOVED',
+          entityType: 'USER_ROLE',
+          entityId: assignmentId,
+          description: 'Role removed from user.',
+          oldValues,
+          newValues: null,
+          ...requestInfo,
+        },
+        manager,
+      );
+
+      return {
+        message: 'Role removed successfully',
+      };
     });
-
-    if (!assignment) {
-      throw new NotFoundException('Role assignment not found');
-    }
-
-    if (assignment.role.code === 'SUPER_ADMIN') {
-      const totalSuperAdmins = await this.userRoleRepository
-        .createQueryBuilder('userRole')
-        .innerJoin('userRole.role', 'role')
-        .where('role.code = :code', {
-          code: 'SUPER_ADMIN',
-        })
-        .andWhere('role.isActive = :active', {
-          active: true,
-        })
-        .getCount();
-
-      if (totalSuperAdmins <= 1) {
-        throw new BadRequestException(
-          'Cannot remove the last Super Admin',
-        );
-      }
-    }
-
-    await this.userRoleRepository.remove(assignment);
-
-    return {
-      message: 'Role removed successfully',
-    };
   }
 }

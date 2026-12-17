@@ -25,12 +25,17 @@ const rolePermissionMap: Record<string, string[]> = {
     'learning.*',
     'certificates.*',
     'settings.*',
+    'audit_logs.read',
   ],
 
   ACADEMIC_MANAGER: [
     'dashboard.read',
-    'students.*',
+    'students.create',
+    'students.read',
+    'students.update',
+    'trainers.create',
     'trainers.read',
+    'trainers.update',
     'courses.*',
     'batches.*',
     'schedules.*',
@@ -46,6 +51,8 @@ const rolePermissionMap: Record<string, string[]> = {
   TRAINER: [
     'dashboard.read',
     'students.read',
+    'trainers.read',
+    'trainers.update',
     'courses.read',
     'batches.read',
     'schedules.read',
@@ -60,6 +67,7 @@ const rolePermissionMap: Record<string, string[]> = {
   ACCOUNTANT: [
     'dashboard.read',
     'students.read',
+    'trainers.read',
     'enrollments.read',
     'payments.create',
     'payments.read',
@@ -74,6 +82,7 @@ const rolePermissionMap: Record<string, string[]> = {
 
   STUDENT: [
     'dashboard.read',
+    'students.read',
     'courses.read',
     'schedules.read',
     'enrollments.read',

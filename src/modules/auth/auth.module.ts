@@ -5,6 +5,7 @@ import { PassportModule } from '@nestjs/passport';
 
 import { MailModule } from '../mail/mail.module.js';
 import { UsersModule } from '../users/users.module.js';
+import { AuditLogsModule } from '../audit-logs/audit-logs.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { GoogleStrategy } from './strategies/google.strategy.js';
@@ -14,6 +15,7 @@ import { OtpService } from './otp.service.js';
 @Module({
   imports: [
     UsersModule,
+    AuditLogsModule,
     MailModule,
     PassportModule.register({
       defaultStrategy: 'jwt',

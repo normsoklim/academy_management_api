@@ -10,6 +10,7 @@ import {
 
 import { Role } from '../../roles/entities/role.entity.js';
 import type { Role as RoleType } from '../../roles/entities/role.entity.js';
+import { DataScope } from '../enums/data-scope.enum.js';
 import { Permission } from './permission.entity.js';
 import type { Permission as PermissionType } from './permission.entity.js';
 
@@ -35,6 +36,14 @@ export class RolePermission {
 
   @Column({ type: 'uuid' })
   permissionId: string;
+
+  @Column({
+    type: 'enum',
+    enum: DataScope,
+    enumName: 'role_permissions_data_scope_enum',
+    default: DataScope.OWN,
+  })
+  dataScope: DataScope;
 
   @ManyToOne(() => Role, (role) => role.rolePermissions, {
     nullable: false,

@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
@@ -13,6 +14,8 @@ import {
   UsersRepository,
 } from './repositories/users.repository.js';
 import { User, UserStatus } from './entities/user.entity.js';
+import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
+import type { AuditRequestInfo } from '../../common/request-info.js';
 
 /** PostgreSQL error code for a unique-constraint violation. */
 const UNIQUE_VIOLATION = '23505';
@@ -28,7 +31,21 @@ function isUniqueViolation(error: unknown): boolean {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly usersRepository: UsersRepository) {}
+  constructor(
+    private readonly usersRepository: UsersRepository,
+    private readonly dataSource: DataSource,
+    private readonly auditLogsService: AuditLogsService,
+  ) {}
+
+  private snapshotUser(user: User): Record<string, unknown> {
+    return {
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      phone: user.phone ?? null,
+      status: user.status,
+    };
+  }
 
   async create(data: CreateUserDto): Promise<User> {
     const existingUser = await this.usersRepository.findByEmail(data.email);
@@ -63,25 +80,62 @@ export class UsersService {
     return user;
   }
 
-  async update(id: string, data: UpdateUserDto): Promise<User> {
-    await this.findOne(id);
-
-    if (data.email) {
-      const existingUser = await this.usersRepository.findByEmail(data.email);
-
-      if (existingUser && existingUser.id !== id) {
-        throw new ConflictException('Email is already registered');
-      }
-    }
-
+  async update(
+    id: string,
+    data: UpdateUserDto,
+    actorUserId: string | null = null,
+    requestInfo: AuditRequestInfo = {},
+  ): Promise<User> {
     try {
-      const updatedUser = await this.usersRepository.update(id, data);
+      return await this.dataSource.transaction(async (manager) => {
+        const userRepository = manager.getRepository(User);
 
-      if (!updatedUser) {
-        throw new NotFoundException('User not found');
-      }
+        const user = await userRepository.findOne({
+          where: { id },
+        });
 
-      return updatedUser;
+        if (!user) {
+          throw new NotFoundException('User not found');
+        }
+
+        if (data.email) {
+          const existingUser = await userRepository.findOne({
+            where: { email: data.email },
+          });
+
+          if (existingUser && existingUser.id !== id) {
+            throw new ConflictException('Email is already registered');
+          }
+        }
+
+        const oldValues = this.snapshotUser(user);
+
+        await userRepository.update(id, data);
+
+        const updatedUser = await userRepository.findOne({
+          where: { id },
+        });
+
+        if (!updatedUser) {
+          throw new NotFoundException('User not found');
+        }
+
+        await this.auditLogsService.record(
+          {
+            actorUserId,
+            action: 'USER_UPDATED',
+            entityType: 'USER',
+            entityId: id,
+            description: 'User information updated.',
+            oldValues,
+            newValues: this.snapshotUser(updatedUser),
+            ...requestInfo,
+          },
+          manager,
+        );
+
+        return updatedUser;
+      });
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException('Email is already registered');

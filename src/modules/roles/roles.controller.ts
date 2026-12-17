@@ -20,6 +20,8 @@ import { UpdateRoleDto } from './dto/update-role.dto.js';
 import { AssignRoleDto } from './dto/assign-role.dto.js';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { getRequestInfo } from '../../common/request-info.js';
+import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -36,12 +38,14 @@ export class RolesController {
 
   // GET /api/v1/roles
   @Get('roles')
+  @ResponseMessage('Roles retrieved successfully.')
   findAll() {
     return this.rolesService.findAll();
   }
 
   // GET /api/v1/roles/:id
   @Get('roles/:id')
+  @ResponseMessage('Role retrieved successfully.')
   findById(
     @Param('id', ParseUUIDPipe) id: string,
   ) {
@@ -50,6 +54,7 @@ export class RolesController {
 
   // POST /api/v1/roles
   @Post('roles')
+  @ResponseMessage('Role created successfully.')
   create(
     @Body() dto: CreateRoleDto,
     @Req() req: AuthenticatedRequest,
@@ -57,11 +62,13 @@ export class RolesController {
     return this.rolesService.create(
       dto,
       req.user.id,
+      getRequestInfo(req),
     );
   }
 
   // PATCH /api/v1/roles/:id
   @Patch('roles/:id')
+  @ResponseMessage('Role updated successfully.')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateRoleDto,
@@ -71,11 +78,13 @@ export class RolesController {
       id,
       dto,
       req.user.id,
+      getRequestInfo(req),
     );
   }
 
   // DELETE /api/v1/roles/:id
   @Delete('roles/:id')
+  @ResponseMessage('Role deactivated successfully.')
   deactivate(
     @Param('id', ParseUUIDPipe) id: string,
     @Req() req: AuthenticatedRequest,
@@ -83,11 +92,13 @@ export class RolesController {
     return this.rolesService.deactivate(
       id,
       req.user.id,
+      getRequestInfo(req),
     );
   }
 
   // POST /api/v1/users/:userId/roles
   @Post('users/:userId/roles')
+  @ResponseMessage('Role assigned successfully.')
   assignRole(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Body() dto: AssignRoleDto,
@@ -97,11 +108,13 @@ export class RolesController {
       userId,
       dto.roleId,
       req.user.id,
+      getRequestInfo(req),
     );
   }
 
   // GET /api/v1/users/:userId/roles
   @Get('users/:userId/roles')
+  @ResponseMessage('User roles retrieved successfully.')
   findUserRoles(
     @Param('userId', ParseUUIDPipe) userId: string,
   ) {
@@ -110,6 +123,7 @@ export class RolesController {
 
   // DELETE /api/v1/users/:userId/roles/:roleId
   @Delete('users/:userId/roles/:roleId')
+  @ResponseMessage('Role removed successfully.')
   removeRole(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Param('roleId', ParseUUIDPipe) roleId: string,
@@ -119,6 +133,7 @@ export class RolesController {
       userId,
       roleId,
       req.user.id,
+      getRequestInfo(req),
     );
   }
 }

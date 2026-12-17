@@ -3,6 +3,7 @@ import 'dotenv/config';
 import AppDataSource from '../data-source.js';
 import { seedPermissions } from './permissions.seed.js';
 import { seedRolePermissions } from './role-permissions.seed.js';
+import { seedRolePermissionScopes } from './role-permission-scopes.seed.js';
 import { seedRoles } from './roles.seed.js';
 
 async function runSeeds(): Promise<void> {
@@ -15,6 +16,7 @@ async function runSeeds(): Promise<void> {
       await seedRoles(manager);
       await seedPermissions(manager);
       await seedRolePermissions(manager);
+      await seedRolePermissionScopes(manager);
     });
 
     console.log('Database seeding completed successfully');

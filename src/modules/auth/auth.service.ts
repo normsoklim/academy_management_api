@@ -1,6 +1,7 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -15,6 +16,11 @@ import { ResendVerificationDto } from './dto/resend-verification.dto.js';
 import { OtpService } from './otp.service.js';
 import { GoogleProfile } from './strategies/google.strategy.js';
 import { User, UserStatus } from '../users/entities/user.entity.js';
+import {
+  AuditLogsService,
+  type CreateAuditLogInput,
+} from '../audit-logs/audit-logs.service.js';
+import type { AuditRequestInfo } from '../../common/request-info.js';
 
 export interface AuthResponse {
   accessToken: string;
@@ -42,11 +48,14 @@ export interface RegisterResponse {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly otpService: OtpService,
+    private readonly auditLogsService: AuditLogsService,
   ) {}
 
   async register(dto: RegisterDto): Promise<RegisterResponse> {
@@ -75,10 +84,14 @@ export class AuthService {
     };
   }
 
-  async login(dto: LoginDto): Promise<AuthResponse> {
+  async login(
+    dto: LoginDto,
+    requestInfo: AuditRequestInfo = {},
+  ): Promise<AuthResponse> {
     const user = await this.usersService.findByEmailForAuth(dto.email);
 
     if (!user || !user.passwordHash) {
+      await this.recordFailedLogin('INVALID_CREDENTIALS', requestInfo);
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -88,16 +101,19 @@ export class AuthService {
     );
 
     if (!isPasswordValid) {
+      await this.recordFailedLogin('INVALID_CREDENTIALS', requestInfo);
       throw new UnauthorizedException('Invalid email or password');
     }
 
     if (!user.isEmailVerified) {
+      await this.recordFailedLogin('EMAIL_NOT_VERIFIED', requestInfo);
       throw new UnauthorizedException(
         'Please verify your email address before logging in.',
       );
     }
 
     if (user.status !== UserStatus.ACTIVE) {
+      await this.recordFailedLogin('ACCOUNT_INACTIVE', requestInfo);
       throw new UnauthorizedException('Your account is not active');
     }
 
@@ -105,7 +121,57 @@ export class AuthService {
     await this.usersService.updateLastLogin(user.id, lastLoginAt);
     user.lastLoginAt = lastLoginAt;
 
+    await this.recordAuthenticationEvent({
+      actorUserId: user.id,
+      action: 'LOGIN_SUCCESS',
+      entityType: 'AUTHENTICATION',
+      entityId: user.id,
+      description: 'User logged in successfully.',
+      ...requestInfo,
+    });
+
     return this.createAuthResponse(user);
+  }
+
+  /**
+   * Records a failed login attempt without letting an audit failure change the
+   * authentication result. Audit problems are surfaced in the application log
+   * instead of turning a rejected login into a server error.
+   */
+  private async recordFailedLogin(
+    reason: string,
+    requestInfo: AuditRequestInfo,
+    metadata: Record<string, unknown> = {},
+  ): Promise<void> {
+    await this.recordAuthenticationEvent({
+      actorUserId: null,
+      action: 'LOGIN_FAILED',
+      entityType: 'AUTHENTICATION',
+      description: 'Failed login attempt.',
+      metadata: {
+        reason,
+        ...metadata,
+      },
+      ...requestInfo,
+    });
+  }
+
+  /**
+   * Authentication events define an availability-first failure policy: the
+   * audit write is attempted, and a failure is logged but does not block or
+   * alter the authentication response.
+   */
+  private async recordAuthenticationEvent(
+    input: CreateAuditLogInput,
+  ): Promise<void> {
+    try {
+      await this.auditLogsService.record(input);
+    } catch (error) {
+      this.logger.error(
+        `Failed to record audit event ${input.action}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
   }
 
   async verifyEmail(dto: VerifyEmailDto): Promise<AuthResponse> {
@@ -129,7 +195,10 @@ export class AuthService {
    * Handles a Google OAuth login. Creates the account on first sign-in and
    * links the Google identity to an existing email-matched account.
    */
-  async googleLogin(profile: GoogleProfile): Promise<AuthResponse> {
+  async googleLogin(
+    profile: GoogleProfile,
+    requestInfo: AuditRequestInfo = {},
+  ): Promise<AuthResponse> {
     const email = profile.email.toLowerCase().trim();
 
     let user = await this.usersService.findByGoogleId(profile.googleId);
@@ -139,6 +208,9 @@ export class AuthService {
 
       if (existing) {
         if (existing.status === UserStatus.SUSPENDED) {
+          await this.recordFailedLogin('ACCOUNT_INACTIVE', requestInfo, {
+            provider: 'google',
+          });
           throw new UnauthorizedException('Your account is not active');
         }
 
@@ -157,12 +229,18 @@ export class AuthService {
     }
 
     if (!user) {
+      await this.recordFailedLogin('INVALID_CREDENTIALS', requestInfo, {
+        provider: 'google',
+      });
       throw new UnauthorizedException('Unable to sign in with Google');
     }
 
     if (!user.isEmailVerified) {
       // Google did not confirm the address; require OTP verification.
       await this.otpService.requestVerification(user.email);
+      await this.recordFailedLogin('EMAIL_NOT_VERIFIED', requestInfo, {
+        provider: 'google',
+      });
 
       throw new UnauthorizedException(
         'Please verify your email address before logging in.',
@@ -170,8 +248,23 @@ export class AuthService {
     }
 
     if (user.status !== UserStatus.ACTIVE) {
+      await this.recordFailedLogin('ACCOUNT_INACTIVE', requestInfo, {
+        provider: 'google',
+      });
       throw new UnauthorizedException('Your account is not active');
     }
+
+    await this.recordAuthenticationEvent({
+      actorUserId: user.id,
+      action: 'LOGIN_SUCCESS',
+      entityType: 'AUTHENTICATION',
+      entityId: user.id,
+      description: 'User logged in successfully.',
+      metadata: {
+        provider: 'google',
+      },
+      ...requestInfo,
+    });
 
     return this.createAuthResponse(user);
   }

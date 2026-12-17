@@ -2,8 +2,10 @@ import type { EntityManager } from 'typeorm';
 
 import { Permission } from '../../modules/permissions/entities/permission.entity.js';
 import { RolePermission } from '../../modules/permissions/entities/role-permission.entity.js';
+import { DataScope } from '../../modules/permissions/enums/data-scope.enum.js';
 import { Role } from '../../modules/roles/entities/role.entity.js';
 import { seedPermissions } from './permissions.seed.js';
+import { seedRolePermissionScopes } from './role-permission-scopes.seed.js';
 import { seedRolePermissions } from './role-permissions.seed.js';
 import { seedRoles } from './roles.seed.js';
 
@@ -37,7 +39,7 @@ function createRepository<T extends Row>(rows: T[], idPrefix: string) {
 }
 
 function createManager(
-  repositories: Map<unknown, ReturnType<typeof createRepository>>,
+  repositories: Map<unknown, unknown>,
 ): EntityManager {
   return {
     getRepository: vi.fn((target: unknown) => {
@@ -90,10 +92,10 @@ describe('database seeds', () => {
     await seedPermissions(manager);
     await seedPermissions(manager);
 
-    expect(repository.save).toHaveBeenCalledTimes(65);
-    expect(rows).toHaveLength(65);
+    expect(repository.save).toHaveBeenCalledTimes(66);
+    expect(rows).toHaveLength(66);
     expect(new Set(rows.map((permission) => permission.code)).size).toBe(
-      65,
+      66,
     );
 
     const createStudent = rows.find(
@@ -104,6 +106,16 @@ describe('database seeds', () => {
       name: 'Students Create',
       module: 'students',
       description: 'Allows create access to students',
+    });
+
+    const readAuditLogs = rows.find(
+      (permission) => permission.code === 'audit_logs.read',
+    );
+
+    expect(readAuditLogs).toMatchObject({
+      name: 'Read Audit Logs',
+      module: 'audit_logs',
+      description: 'View system audit history',
     });
   });
 
@@ -130,7 +142,7 @@ describe('database seeds', () => {
     );
 
     const manager = createManager(
-      new Map<unknown, ReturnType<typeof createRepository>>([
+      new Map<unknown, unknown>([
         [Role, roleRepository],
         [Permission, permissionRepository],
         [RolePermission, rolePermissionRepository],
@@ -142,7 +154,7 @@ describe('database seeds', () => {
     await seedRolePermissions(manager);
 
     expect(rolePermissionRepository.save).toHaveBeenCalledTimes(1);
-    expect(rolePermissionRows).toHaveLength(192);
+    expect(rolePermissionRows).toHaveLength(199);
 
     const codesFor = (roleCode: string): string[] => {
       const role = roleRows.find((item) => item.code === roleCode);
@@ -160,13 +172,110 @@ describe('database seeds', () => {
       return permissionCodes.sort((a, b) => a.localeCompare(b));
     };
 
-    expect(codesFor('SUPER_ADMIN')).toHaveLength(65);
-    expect(codesFor('ADMIN')).toHaveLength(58);
+    expect(codesFor('SUPER_ADMIN')).toHaveLength(66);
+    expect(codesFor('SUPER_ADMIN')).toContain('audit_logs.read');
+    expect(codesFor('ADMIN')).toHaveLength(59);
+    expect(codesFor('ADMIN')).toContain('audit_logs.read');
     expect(codesFor('ADMIN')).not.toContain('roles.read');
     expect(codesFor('ADMIN')).not.toContain('permissions.read');
-    expect(codesFor('ACADEMIC_MANAGER')).toHaveLength(37);
-    expect(codesFor('TRAINER')).toHaveLength(11);
-    expect(codesFor('ACCOUNTANT')).toHaveLength(12);
-    expect(codesFor('STUDENT')).toHaveLength(9);
+    expect(codesFor('ACADEMIC_MANAGER')).toHaveLength(38);
+    expect(codesFor('ACADEMIC_MANAGER')).not.toContain('audit_logs.read');
+    expect(codesFor('ACADEMIC_MANAGER')).not.toContain('students.delete');
+    expect(codesFor('ACADEMIC_MANAGER')).toContain('trainers.create');
+    expect(codesFor('ACADEMIC_MANAGER')).toContain('trainers.update');
+    expect(codesFor('ACADEMIC_MANAGER')).not.toContain('trainers.delete');
+    expect(codesFor('TRAINER')).toHaveLength(13);
+    expect(codesFor('TRAINER')).toContain('trainers.read');
+    expect(codesFor('TRAINER')).toContain('trainers.update');
+    expect(codesFor('TRAINER')).not.toContain('trainers.delete');
+    expect(codesFor('TRAINER')).not.toContain('audit_logs.read');
+    expect(codesFor('ACCOUNTANT')).toHaveLength(13);
+    expect(codesFor('ACCOUNTANT')).toContain('trainers.read');
+    expect(codesFor('ACCOUNTANT')).not.toContain('audit_logs.read');
+    expect(codesFor('STUDENT')).toHaveLength(10);
+    expect(codesFor('STUDENT')).toContain('students.read');
+    expect(codesFor('STUDENT')).not.toContain('audit_logs.read');
+  });
+
+  it('assigns the configured data scope to existing role permissions', async () => {
+    const assignments = [
+      {
+        id: 'assignment-1',
+        role: { code: 'SUPER_ADMIN' },
+        permission: { code: 'users.read' },
+        dataScope: DataScope.OWN,
+      },
+      {
+        id: 'assignment-2',
+        role: { code: 'ACADEMIC_MANAGER' },
+        permission: { code: 'payments.read' },
+        dataScope: DataScope.OWN,
+      },
+      {
+        id: 'assignment-3',
+        role: { code: 'TRAINER' },
+        permission: { code: 'students.read' },
+        dataScope: DataScope.OWN,
+      },
+      {
+        id: 'assignment-4',
+        role: { code: 'TRAINER' },
+        permission: { code: 'payments.read' },
+        dataScope: DataScope.OWN,
+      },
+      {
+        id: 'assignment-5',
+        role: { code: 'ACCOUNTANT' },
+        permission: { code: 'students.read' },
+        dataScope: DataScope.OWN,
+      },
+      {
+        id: 'assignment-6',
+        role: { code: 'STUDENT' },
+        permission: { code: 'payments.read' },
+        dataScope: DataScope.ALL,
+      },
+    ] as unknown as RolePermission[];
+
+    const rolePermissionRepository = {
+      find: vi.fn(async () => assignments),
+      save: vi.fn(async (assignment: RolePermission) => assignment),
+      create: vi.fn(),
+    };
+    const manager = {
+      getRepository: vi.fn(() => rolePermissionRepository),
+    } as unknown as EntityManager;
+
+    await seedRolePermissionScopes(manager);
+
+    expect(rolePermissionRepository.find).toHaveBeenCalledWith({
+      relations: {
+        role: true,
+        permission: true,
+      },
+    });
+    expect(assignments[0].dataScope).toBe(DataScope.ALL);
+    expect(assignments[1].dataScope).toBe(DataScope.OWN);
+    expect(assignments[2].dataScope).toBe(DataScope.ASSIGNED);
+    expect(assignments[3].dataScope).toBe(DataScope.OWN);
+    expect(assignments[4].dataScope).toBe(DataScope.ALL);
+    expect(assignments[5].dataScope).toBe(DataScope.OWN);
+  });
+
+  it('does not create role permission assignments when seeding scopes', async () => {
+    const rolePermissionRepository = createRepository(
+      [] as RolePermission[],
+      'assignment',
+    );
+    const manager = createManager(
+      new Map<unknown, unknown>([
+        [RolePermission, rolePermissionRepository],
+      ]),
+    );
+
+    await seedRolePermissionScopes(manager);
+
+    expect(rolePermissionRepository.create).not.toHaveBeenCalled();
+    expect(rolePermissionRepository.save).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@ import { Role } from './entities/role.entity.js';
 import { UserRole } from './entities/user-role.entity.js';
 
 import { User } from '../users/entities/user.entity.js';
+import { AuditLogsModule } from '../audit-logs/audit-logs.module.js';
 
 import { RolesService } from './roles.service.js';
 import { RolesController } from './roles.controller.js';
@@ -16,6 +17,7 @@ import { RolesController } from './roles.controller.js';
       UserRole,
       User,
     ]),
+    AuditLogsModule,
   ],
   controllers: [RolesController],
   providers: [RolesService],

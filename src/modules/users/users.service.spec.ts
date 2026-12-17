@@ -1,12 +1,15 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { DataSource } from 'typeorm';
 
 import { UsersService } from './users.service.js';
 import { UsersRepository } from './repositories/users.repository.js';
 import { User, UserStatus } from './entities/user.entity.js';
+import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 
 const USER_ID = '3f1c2b4a-5d6e-4f70-8a91-b2c3d4e5f601';
 const OTHER_USER_ID = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+const ACTOR_ID = '00000000-0000-4000-8000-000000000099';
 
 function buildUser(overrides: Partial<User> = {}): User {
   return {
@@ -42,6 +45,11 @@ describe('UsersService', () => {
     update: ReturnType<typeof vi.fn>;
     softDelete: ReturnType<typeof vi.fn>;
   };
+  let userRepository: {
+    findOne: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+  };
+  let auditLogsService: { record: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     repository = {
@@ -52,11 +60,30 @@ describe('UsersService', () => {
       update: vi.fn(),
       softDelete: vi.fn(),
     };
+    userRepository = {
+      findOne: vi.fn(),
+      update: vi.fn(),
+    };
+    auditLogsService = {
+      record: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const manager = {
+      getRepository: vi.fn(() => userRepository),
+    };
+    const dataSource = {
+      transaction: vi.fn(
+        async (work: (entityManager: unknown) => Promise<unknown>) =>
+          work(manager),
+      ),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
         { provide: UsersRepository, useValue: repository },
+        { provide: DataSource, useValue: dataSource },
+        { provide: AuditLogsService, useValue: auditLogsService },
       ],
     }).compile();
 
@@ -135,59 +162,129 @@ describe('UsersService', () => {
   });
 
   describe('update', () => {
-    it('updates the user when the new email is free', async () => {
-      const updated = buildUser({ firstName: 'Sok Lim' });
-      repository.findById.mockResolvedValue(buildUser());
-      repository.findByEmail.mockResolvedValue(null);
-      repository.update.mockResolvedValue(updated);
+    it('updates the user and records before-and-after audit values', async () => {
+      const oldUser = buildUser();
+      const updated = buildUser({
+        firstName: 'Sok Lim',
+        email: 'new@example.com',
+      });
+      userRepository.findOne
+        .mockResolvedValueOnce(oldUser)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(updated);
+      userRepository.update.mockResolvedValue({ affected: 1 });
 
       await expect(
-        service.update(USER_ID, {
-          firstName: 'Sok Lim',
-          email: 'new@example.com',
-        }),
+        service.update(
+          USER_ID,
+          {
+            firstName: 'Sok Lim',
+            email: 'new@example.com',
+          },
+          ACTOR_ID,
+          {
+            ipAddress: '127.0.0.1',
+            userAgent: 'vitest-agent',
+            requestId: 'request-1',
+          },
+        ),
       ).resolves.toBe(updated);
+
+      expect(userRepository.update).toHaveBeenCalledWith(USER_ID, {
+        firstName: 'Sok Lim',
+        email: 'new@example.com',
+      });
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: ACTOR_ID,
+          action: 'USER_UPDATED',
+          entityType: 'USER',
+          entityId: USER_ID,
+          description: 'User information updated.',
+          oldValues: {
+            firstName: 'Sok',
+            lastName: 'Lim',
+            email: 'soklim@example.com',
+            phone: '+85512345678',
+            status: UserStatus.ACTIVE,
+          },
+          newValues: {
+            firstName: 'Sok Lim',
+            lastName: 'Lim',
+            email: 'new@example.com',
+            phone: '+85512345678',
+            status: UserStatus.ACTIVE,
+          },
+          ipAddress: '127.0.0.1',
+          userAgent: 'vitest-agent',
+          requestId: 'request-1',
+        }),
+        expect.anything(),
+      );
+
+      const auditInput = auditLogsService.record.mock.calls[0][0] as {
+        oldValues: Record<string, unknown>;
+        newValues: Record<string, unknown>;
+      };
+      expect(auditInput.oldValues).not.toHaveProperty('passwordHash');
+      expect(auditInput.newValues).not.toHaveProperty('passwordHash');
     });
 
     it('allows keeping the same email', async () => {
       const updated = buildUser();
-      repository.findById.mockResolvedValue(buildUser());
-      repository.findByEmail.mockResolvedValue(buildUser());
-      repository.update.mockResolvedValue(updated);
+      userRepository.findOne
+        .mockResolvedValueOnce(buildUser())
+        .mockResolvedValueOnce(buildUser())
+        .mockResolvedValueOnce(updated);
+      userRepository.update.mockResolvedValue({ affected: 1 });
 
       await expect(
         service.update(USER_ID, { email: 'soklim@example.com' }),
       ).resolves.toBe(updated);
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: null,
+          action: 'USER_UPDATED',
+          entityType: 'USER',
+          entityId: USER_ID,
+        }),
+        expect.anything(),
+      );
     });
 
     it('rejects an email used by another user', async () => {
-      repository.findById.mockResolvedValue(buildUser());
-      repository.findByEmail.mockResolvedValue(
-        buildUser({ id: OTHER_USER_ID, email: 'taken@example.com' }),
-      );
+      userRepository.findOne
+        .mockResolvedValueOnce(buildUser())
+        .mockResolvedValueOnce(
+          buildUser({ id: OTHER_USER_ID, email: 'taken@example.com' }),
+        );
 
       await expect(
         service.update(USER_ID, { email: 'taken@example.com' }),
       ).rejects.toBeInstanceOf(ConflictException);
-      expect(repository.update).not.toHaveBeenCalled();
+      expect(userRepository.update).not.toHaveBeenCalled();
+      expect(auditLogsService.record).not.toHaveBeenCalled();
     });
 
     it('throws NotFoundException when the user does not exist', async () => {
-      repository.findById.mockResolvedValue(null);
+      userRepository.findOne.mockResolvedValue(null);
 
       await expect(
         service.update(USER_ID, { firstName: 'Sok Lim' }),
       ).rejects.toBeInstanceOf(NotFoundException);
+      expect(auditLogsService.record).not.toHaveBeenCalled();
     });
 
     it('maps a PostgreSQL unique violation to a conflict', async () => {
-      repository.findById.mockResolvedValue(buildUser());
-      repository.findByEmail.mockResolvedValue(null);
-      repository.update.mockRejectedValue({ code: '23505' });
+      userRepository.findOne
+        .mockResolvedValueOnce(buildUser())
+        .mockResolvedValueOnce(null);
+      userRepository.update.mockRejectedValue({ code: '23505' });
 
       await expect(
         service.update(USER_ID, { email: 'new@example.com' }),
       ).rejects.toBeInstanceOf(ConflictException);
+      expect(auditLogsService.record).not.toHaveBeenCalled();
     });
   });
 

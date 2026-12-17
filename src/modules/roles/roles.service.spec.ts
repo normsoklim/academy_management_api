@@ -11,9 +11,13 @@ import { Role } from './entities/role.entity.js';
 import { UserRole } from './entities/user-role.entity.js';
 import { User } from '../users/entities/user.entity.js';
 import { RolesService } from './roles.service.js';
+import { DataSource } from 'typeorm';
+import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 
 describe('RolesService', () => {
   let service: RolesService;
+  let dataSource: { transaction: ReturnType<typeof vi.fn> };
+  let auditLogsService: { record: ReturnType<typeof vi.fn> };
   let roleRepository: {
     find: ReturnType<typeof vi.fn>;
     findOne: ReturnType<typeof vi.fn>;
@@ -63,6 +67,27 @@ describe('RolesService', () => {
       findOne: vi.fn(),
     };
 
+    const repositoryByTarget = new Map<unknown, unknown>([
+      [Role, roleRepository],
+      [UserRole, userRoleRepository],
+      [User, userRepository],
+    ]);
+    const manager = {
+      getRepository: vi.fn((target: unknown) =>
+        repositoryByTarget.get(target),
+      ),
+    };
+
+    dataSource = {
+      transaction: vi.fn(
+        async (work: (entityManager: unknown) => Promise<unknown>) =>
+          work(manager),
+      ),
+    };
+    auditLogsService = {
+      record: vi.fn().mockResolvedValue(undefined),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RolesService,
@@ -72,6 +97,8 @@ describe('RolesService', () => {
           useValue: userRoleRepository,
         },
         { provide: getRepositoryToken(User), useValue: userRepository },
+        { provide: DataSource, useValue: dataSource },
+        { provide: AuditLogsService, useValue: auditLogsService },
       ],
     }).compile();
 
@@ -156,6 +183,21 @@ describe('RolesService', () => {
         isSystem: false,
         isActive: true,
       });
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: actorId,
+          action: 'ROLE_CREATED',
+          entityType: 'ROLE',
+          description: 'Role created.',
+          newValues: expect.objectContaining({
+            name: 'Receptionist',
+            code: 'RECEPTIONIST',
+            isActive: true,
+          }),
+        }),
+        expect.anything(),
+      );
     });
 
     it('maps a unique-constraint race to a conflict', async () => {
@@ -227,6 +269,22 @@ describe('RolesService', () => {
         name: 'Senior Receptionist',
       });
       expect(roleRepository.save).toHaveBeenCalled();
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: actorId,
+          action: 'ROLE_UPDATED',
+          entityType: 'ROLE',
+          oldValues: expect.objectContaining({
+            name: 'Receptionist',
+            code: 'RECEPTIONIST',
+          }),
+          newValues: expect.objectContaining({
+            name: 'Senior Receptionist',
+            code: 'RECEPTIONIST',
+          }),
+        }),
+        expect.anything(),
+      );
     });
   });
 
@@ -284,6 +342,17 @@ describe('RolesService', () => {
       expect(roleRepository.save).toHaveBeenCalledWith(
         expect.objectContaining({ isActive: false }),
       );
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: actorId,
+          action: 'ROLE_DEACTIVATED',
+          entityType: 'ROLE',
+          entityId: roleId,
+          oldValues: expect.objectContaining({ isActive: true }),
+          newValues: expect.objectContaining({ isActive: false }),
+        }),
+        expect.anything(),
+      );
     });
   });
 
@@ -337,6 +406,7 @@ describe('RolesService', () => {
       userRepository.findOne.mockResolvedValue({ id: userId });
       roleRepository.findOne.mockResolvedValue({
         id: roleId,
+        code: 'TRAINER',
         isActive: true,
       });
 
@@ -352,6 +422,48 @@ describe('RolesService', () => {
         roleId,
         assignedBy: actorId,
       });
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: actorId,
+          action: 'ROLE_ASSIGNED',
+          entityType: 'USER_ROLE',
+          description: 'Role assigned to user.',
+          oldValues: null,
+          newValues: {
+            userId,
+            roleId,
+            roleCode: 'TRAINER',
+          },
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('forwards request metadata to the audit log', async () => {
+      userRoleRepository.findOne
+        .mockResolvedValueOnce(superAdminAssignment)
+        .mockResolvedValueOnce(null);
+      userRepository.findOne.mockResolvedValue({ id: userId });
+      roleRepository.findOne.mockResolvedValue({
+        id: roleId,
+        code: 'TRAINER',
+        isActive: true,
+      });
+
+      await service.assignRole(userId, roleId, actorId, {
+        ipAddress: '127.0.0.1',
+        userAgent: 'vitest-agent',
+        requestId: 'request-123',
+      });
+
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ipAddress: '127.0.0.1',
+          userAgent: 'vitest-agent',
+          requestId: 'request-123',
+        }),
+        expect.anything(),
+      );
     });
 
     it('maps a unique-constraint race to a conflict', async () => {
@@ -451,6 +563,21 @@ describe('RolesService', () => {
         service.removeRole(userId, roleId, actorId),
       ).resolves.toEqual({ message: 'Role removed successfully' });
       expect(userRoleRepository.remove).toHaveBeenCalledWith(assignment);
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: actorId,
+          action: 'ROLE_REMOVED',
+          entityType: 'USER_ROLE',
+          entityId: assignment.id,
+          oldValues: {
+            userId,
+            roleId,
+            roleCode: 'RECEPTIONIST',
+          },
+          newValues: null,
+        }),
+        expect.anything(),
+      );
     });
 
     it('allows removing a Super Admin when another one exists', async () => {
