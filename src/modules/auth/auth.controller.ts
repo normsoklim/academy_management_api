@@ -24,6 +24,9 @@ import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
+import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { GoogleAuthGuard } from './guards/google-auth.guard.js';
 import type { OAuthFailureRequest } from './guards/google-auth.guard.js';
@@ -65,8 +68,8 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Email verified; token issued' })
   @ApiResponse({ status: 400, description: 'Invalid, expired, or used code' })
   @ApiResponse({ status: 401, description: 'Invalid code' })
-  verifyEmail(@Body() dto: VerifyEmailDto) {
-    return this.authService.verifyEmail(dto);
+  verifyEmail(@Body() dto: VerifyEmailDto, @Req() request: Request) {
+    return this.authService.verifyEmail(dto, getRequestInfo(request));
   }
 
   @Post('resend-verification')
@@ -81,6 +84,28 @@ export class AuthController {
     return this.authService.resendVerification(dto);
   }
 
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage(
+    'If an account exists, a password reset code has been sent to your email.',
+  )
+  @ApiOperation({ summary: 'Request a password reset OTP code' })
+  @ApiResponse({ status: 200, description: 'Reset code sent (if applicable)' })
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto);
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Password reset successfully.')
+  @ApiOperation({ summary: 'Reset a password using an OTP code' })
+  @ApiResponse({ status: 200, description: 'Password reset successfully' })
+  @ApiResponse({ status: 400, description: 'Invalid, expired, or used code' })
+  @ApiResponse({ status: 401, description: 'Invalid code or inactive account' })
+  resetPassword(@Body() dto: ResetPasswordDto, @Req() request: Request) {
+    return this.authService.resetPassword(dto, getRequestInfo(request));
+  }
+
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Login successful.')
@@ -89,6 +114,25 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Invalid email or password' })
   login(@Body() dto: LoginDto, @Req() request: Request) {
     return this.authService.login(dto, getRequestInfo(request));
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Token refreshed successfully.')
+  @ApiOperation({ summary: 'Exchange a refresh token for a new token pair' })
+  @ApiResponse({ status: 200, description: 'New access and refresh tokens issued' })
+  @ApiResponse({ status: 401, description: 'Invalid, expired, or revoked token' })
+  refresh(@Body() dto: RefreshTokenDto, @Req() request: Request) {
+    return this.authService.refreshTokens(dto.refreshToken, getRequestInfo(request));
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Logged out successfully.')
+  @ApiOperation({ summary: 'Revoke a refresh token' })
+  @ApiResponse({ status: 200, description: 'Refresh token revoked' })
+  logout(@Body() dto: RefreshTokenDto, @Req() request: Request) {
+    return this.authService.logout(dto.refreshToken, getRequestInfo(request));
   }
 
   @UseGuards(JwtAuthGuard)
@@ -149,7 +193,9 @@ export class AuthController {
       response.redirect(
         `${frontendUrl}/auth/callback` +
           `?token=${encodeURIComponent(authResponse.accessToken)}` +
-          `&expiresIn=${encodeURIComponent(authResponse.expiresIn)}`,
+          `&expiresIn=${encodeURIComponent(authResponse.expiresIn)}` +
+          `&refreshToken=${encodeURIComponent(authResponse.refreshToken)}` +
+          `&refreshExpiresIn=${encodeURIComponent(authResponse.refreshExpiresIn)}`,
       );
     } catch (error) {
       const message =

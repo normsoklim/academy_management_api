@@ -29,6 +29,10 @@ function buildUser(overrides: Partial<User> = {}): User {
     emailVerificationExpiresAt: null,
     emailVerificationAttempts: 0,
     emailVerificationSentAt: null,
+    passwordResetCodeHash: null,
+    passwordResetExpiresAt: null,
+    passwordResetAttempts: 0,
+    passwordResetSentAt: null,
     googleId: null,
     createdAt: new Date('2026-12-16T00:00:00.000Z'),
     updatedAt: new Date('2026-12-16T00:00:00.000Z'),
@@ -44,16 +48,26 @@ describe('OtpService', () => {
     findByEmailForVerification: ReturnType<typeof vi.fn>;
     updateEmailVerification: ReturnType<typeof vi.fn>;
     markEmailVerified: ReturnType<typeof vi.fn>;
+    findByEmailForPasswordReset: ReturnType<typeof vi.fn>;
+    updatePasswordReset: ReturnType<typeof vi.fn>;
   };
-  let mailService: { sendOtpEmail: ReturnType<typeof vi.fn> };
+  let mailService: {
+    sendOtpEmail: ReturnType<typeof vi.fn>;
+    sendPasswordResetEmail: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(async () => {
     usersService = {
       findByEmailForVerification: vi.fn(),
       updateEmailVerification: vi.fn(),
       markEmailVerified: vi.fn(),
+      findByEmailForPasswordReset: vi.fn(),
+      updatePasswordReset: vi.fn(),
     };
-    mailService = { sendOtpEmail: vi.fn().mockResolvedValue(undefined) };
+    mailService = {
+      sendOtpEmail: vi.fn().mockResolvedValue(undefined),
+      sendPasswordResetEmail: vi.fn().mockResolvedValue(undefined),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -245,6 +259,165 @@ describe('OtpService', () => {
 
       await expect(
         service.verifyEmail('nobody@example.com', '483920'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+  });
+
+  describe('requestPasswordReset', () => {
+    it('stores a hashed code and emails it', async () => {
+      usersService.findByEmailForPasswordReset.mockResolvedValue(
+        buildUser({ status: UserStatus.ACTIVE }),
+      );
+      usersService.updatePasswordReset.mockResolvedValue(buildUser());
+
+      await service.requestPasswordReset(EMAIL);
+
+      const stored = usersService.updatePasswordReset.mock.calls[0][1] as {
+        passwordResetCodeHash: string;
+        passwordResetAttempts: number;
+        passwordResetExpiresAt: Date;
+        passwordResetSentAt: Date;
+      };
+      expect(stored.passwordResetAttempts).toBe(0);
+      expect(stored.passwordResetExpiresAt.getTime()).toBeGreaterThan(
+        Date.now(),
+      );
+      expect(stored.passwordResetCodeHash).not.toMatch(/^\d{6}$/);
+
+      expect(mailService.sendPasswordResetEmail).toHaveBeenCalledWith(
+        EMAIL,
+        expect.stringMatching(/^\d{6}$/),
+        10,
+      );
+    });
+
+    it('does nothing when the email is unknown', async () => {
+      usersService.findByEmailForPasswordReset.mockResolvedValue(null);
+
+      await expect(
+        service.requestPasswordReset('nobody@example.com'),
+      ).resolves.toBeUndefined();
+      expect(mailService.sendPasswordResetEmail).not.toHaveBeenCalled();
+    });
+
+    it('does nothing for a suspended account', async () => {
+      usersService.findByEmailForPasswordReset.mockResolvedValue(
+        buildUser({ status: UserStatus.SUSPENDED }),
+      );
+
+      await expect(service.requestPasswordReset(EMAIL)).resolves.toBeUndefined();
+      expect(usersService.updatePasswordReset).not.toHaveBeenCalled();
+      expect(mailService.sendPasswordResetEmail).not.toHaveBeenCalled();
+    });
+
+    it('silently ignores a request inside the resend cooldown', async () => {
+      usersService.findByEmailForPasswordReset.mockResolvedValue(
+        buildUser({
+          status: UserStatus.ACTIVE,
+          passwordResetSentAt: new Date(Date.now() - 5000),
+        }),
+      );
+
+      await expect(service.requestPasswordReset(EMAIL)).resolves.toBeUndefined();
+      expect(usersService.updatePasswordReset).not.toHaveBeenCalled();
+      expect(mailService.sendPasswordResetEmail).not.toHaveBeenCalled();
+    });
+
+    it('allows a new code after the cooldown has passed', async () => {
+      usersService.findByEmailForPasswordReset.mockResolvedValue(
+        buildUser({
+          status: UserStatus.ACTIVE,
+          passwordResetSentAt: new Date(Date.now() - 120000),
+        }),
+      );
+      usersService.updatePasswordReset.mockResolvedValue(buildUser());
+
+      await service.requestPasswordReset(EMAIL);
+
+      expect(mailService.sendPasswordResetEmail).toHaveBeenCalled();
+    });
+  });
+
+  describe('verifyPasswordResetCode', () => {
+    async function setupWithCode(otp: string) {
+      const codeHash = await argon2.hash(otp);
+      usersService.findByEmailForPasswordReset.mockResolvedValue(
+        buildUser({
+          status: UserStatus.ACTIVE,
+          passwordResetCodeHash: codeHash,
+          passwordResetExpiresAt: new Date(Date.now() + 600000),
+          passwordResetAttempts: 0,
+        }),
+      );
+      return codeHash;
+    }
+
+    it('returns the user for a correct code', async () => {
+      await setupWithCode('483920');
+
+      const result = await service.verifyPasswordResetCode(EMAIL, '483920');
+
+      expect(result.id).toBe(USER_ID);
+      expect(usersService.updatePasswordReset).not.toHaveBeenCalled();
+    });
+
+    it('rejects an incorrect code and increments the attempt counter', async () => {
+      await setupWithCode('483920');
+
+      await expect(
+        service.verifyPasswordResetCode(EMAIL, '000000'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+
+      expect(usersService.updatePasswordReset).toHaveBeenCalledWith(USER_ID, {
+        passwordResetAttempts: 1,
+      });
+    });
+
+    it('rejects an expired code', async () => {
+      usersService.findByEmailForPasswordReset.mockResolvedValue(
+        buildUser({
+          status: UserStatus.ACTIVE,
+          passwordResetCodeHash: 'hash',
+          passwordResetExpiresAt: new Date(Date.now() - 1000),
+          passwordResetAttempts: 0,
+        }),
+      );
+
+      await expect(
+        service.verifyPasswordResetCode(EMAIL, '483920'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects when no code was requested', async () => {
+      usersService.findByEmailForPasswordReset.mockResolvedValue(
+        buildUser({ status: UserStatus.ACTIVE }),
+      );
+
+      await expect(
+        service.verifyPasswordResetCode(EMAIL, '483920'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('blocks verification once the attempt limit is reached', async () => {
+      usersService.findByEmailForPasswordReset.mockResolvedValue(
+        buildUser({
+          status: UserStatus.ACTIVE,
+          passwordResetCodeHash: 'hash',
+          passwordResetExpiresAt: new Date(Date.now() + 600000),
+          passwordResetAttempts: 5,
+        }),
+      );
+
+      await expect(
+        service.verifyPasswordResetCode(EMAIL, '483920'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects an unknown email', async () => {
+      usersService.findByEmailForPasswordReset.mockResolvedValue(null);
+
+      await expect(
+        service.verifyPasswordResetCode('nobody@example.com', '483920'),
       ).rejects.toBeInstanceOf(UnauthorizedException);
     });
   });

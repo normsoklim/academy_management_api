@@ -10,6 +10,7 @@ import * as argon2 from 'argon2';
 
 import { AuthService } from './auth.service.js';
 import { OtpService } from './otp.service.js';
+import { RefreshTokensRepository } from './repositories/refresh-tokens.repository.js';
 import { UsersService } from '../users/users.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
@@ -34,6 +35,10 @@ function buildUser(overrides: Partial<User> = {}): User {
     emailVerificationExpiresAt: null,
     emailVerificationAttempts: 0,
     emailVerificationSentAt: null,
+    passwordResetCodeHash: null,
+    passwordResetExpiresAt: null,
+    passwordResetAttempts: 0,
+    passwordResetSentAt: null,
     googleId: null,
     createdAt: new Date('2026-12-16T00:00:00.000Z'),
     updatedAt: new Date('2026-12-16T00:00:00.000Z'),
@@ -53,16 +58,32 @@ describe('AuthService', () => {
     findByEmailForVerification: ReturnType<typeof vi.fn>;
     updateEmailVerification: ReturnType<typeof vi.fn>;
     markEmailVerified: ReturnType<typeof vi.fn>;
+    findByEmailForPasswordReset: ReturnType<typeof vi.fn>;
+    updatePasswordReset: ReturnType<typeof vi.fn>;
+    completePasswordReset: ReturnType<typeof vi.fn>;
     findByGoogleId: ReturnType<typeof vi.fn>;
     createOAuthUser: ReturnType<typeof vi.fn>;
     linkGoogleAccount: ReturnType<typeof vi.fn>;
+    findById: ReturnType<typeof vi.fn>;
   };
   let otpService: {
     requestVerification: ReturnType<typeof vi.fn>;
     verifyEmail: ReturnType<typeof vi.fn>;
+    requestPasswordReset: ReturnType<typeof vi.fn>;
+    verifyPasswordResetCode: ReturnType<typeof vi.fn>;
   };
-  let jwtService: { signAsync: ReturnType<typeof vi.fn> };
+  let jwtService: {
+    signAsync: ReturnType<typeof vi.fn>;
+    verifyAsync: ReturnType<typeof vi.fn>;
+    decode: ReturnType<typeof vi.fn>;
+  };
   let auditLogsService: { record: ReturnType<typeof vi.fn> };
+  let refreshTokensRepository: {
+    create: ReturnType<typeof vi.fn>;
+    findByTokenHash: ReturnType<typeof vi.fn>;
+    revoke: ReturnType<typeof vi.fn>;
+    revokeAllForUser: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(async () => {
     usersService = {
@@ -73,17 +94,40 @@ describe('AuthService', () => {
       findByEmailForVerification: vi.fn(),
       updateEmailVerification: vi.fn(),
       markEmailVerified: vi.fn(),
+      findByEmailForPasswordReset: vi.fn(),
+      updatePasswordReset: vi.fn(),
+      completePasswordReset: vi.fn(),
       findByGoogleId: vi.fn(),
       createOAuthUser: vi.fn(),
       linkGoogleAccount: vi.fn(),
+      findById: vi.fn(),
     };
     otpService = {
       requestVerification: vi.fn().mockResolvedValue(undefined),
       verifyEmail: vi.fn(),
+      requestPasswordReset: vi.fn().mockResolvedValue(undefined),
+      verifyPasswordResetCode: vi.fn(),
     };
-    jwtService = { signAsync: vi.fn().mockResolvedValue('signed-token') };
+    jwtService = {
+      signAsync: vi
+        .fn()
+        .mockImplementation(
+          async (_payload: unknown, options?: { secret?: string }) =>
+            options?.secret ? 'signed-refresh-token' : 'signed-token',
+        ),
+      verifyAsync: vi.fn(),
+      decode: vi.fn().mockReturnValue({
+        exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60,
+      }),
+    };
     auditLogsService = {
       record: vi.fn().mockResolvedValue(undefined),
+    };
+    refreshTokensRepository = {
+      create: vi.fn().mockResolvedValue({ id: 'refresh-token-id' }),
+      findByTokenHash: vi.fn(),
+      revoke: vi.fn().mockResolvedValue(undefined),
+      revokeAllForUser: vi.fn().mockResolvedValue(undefined),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -95,13 +139,20 @@ describe('AuthService', () => {
         {
           provide: ConfigService,
           useValue: {
-            get: vi.fn((key: string, fallback?: string) =>
-              key === 'JWT_ACCESS_EXPIRES_IN' ? '15m' : fallback,
-            ),
+            get: vi.fn((key: string, fallback?: string) => {
+              if (key === 'JWT_ACCESS_EXPIRES_IN') return '15m';
+              if (key === 'JWT_REFRESH_SECRET') return 'refresh-secret';
+              if (key === 'JWT_REFRESH_EXPIRES_IN') return '7d';
+              return fallback;
+            }),
           },
         },
         { provide: MailService, useValue: {} },
         { provide: AuditLogsService, useValue: auditLogsService },
+        {
+          provide: RefreshTokensRepository,
+          useValue: refreshTokensRepository,
+        },
       ],
     }).compile();
 
@@ -187,6 +238,15 @@ describe('AuthService', () => {
         expect.any(Date),
       );
       expect(result.accessToken).toBe('signed-token');
+      expect(result.refreshToken).toBe('signed-refresh-token');
+      expect(result.refreshExpiresIn).toBe('7d');
+      expect(refreshTokensRepository.create).toHaveBeenCalledWith({
+        userId: USER_ID,
+        tokenHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+        expiresAt: expect.any(Date),
+        userAgent: 'vitest-agent',
+        ipAddress: '203.0.113.10',
+      });
       expect(result.user.status).toBe(UserStatus.ACTIVE);
       expect(auditLogsService.record).toHaveBeenCalledWith({
         actorUserId: USER_ID,
@@ -347,6 +407,94 @@ describe('AuthService', () => {
     });
   });
 
+  describe('forgotPassword', () => {
+    it('always returns a neutral message', async () => {
+      const result = await service.forgotPassword({
+        email: 'test@example.com',
+      });
+
+      expect(otpService.requestPasswordReset).toHaveBeenCalledWith(
+        'test@example.com',
+      );
+      expect(result.message).toContain('If an account exists');
+    });
+  });
+
+  describe('resetPassword', () => {
+    const dto = {
+      email: 'test@example.com',
+      code: '483920',
+      newPassword: 'NewStrongPassword123',
+    };
+
+    it('hashes the new password, clears the reset code, and records an audit event', async () => {
+      otpService.verifyPasswordResetCode.mockResolvedValue(
+        buildUser({ status: UserStatus.ACTIVE, isEmailVerified: true }),
+      );
+      usersService.completePasswordReset.mockImplementation(
+        async (_id: string, passwordHash: string) =>
+          buildUser({ passwordHash, status: UserStatus.ACTIVE }),
+      );
+
+      const result = await service.resetPassword(dto, {
+        ipAddress: '203.0.113.10',
+        userAgent: 'vitest-agent',
+        requestId: 'request-1',
+      });
+
+      expect(otpService.verifyPasswordResetCode).toHaveBeenCalledWith(
+        'test@example.com',
+        '483920',
+      );
+      const completeArgs = usersService.completePasswordReset.mock.calls[0] as [
+        string,
+        string,
+      ];
+      expect(completeArgs[0]).toBe(USER_ID);
+      expect(completeArgs[1]).not.toBe(dto.newPassword);
+      await expect(
+        argon2.verify(completeArgs[1], dto.newPassword),
+      ).resolves.toBe(true);
+      expect(result.message).toContain('Password reset successfully');
+      expect(refreshTokensRepository.revokeAllForUser).toHaveBeenCalledWith(
+        USER_ID,
+      );
+      expect(auditLogsService.record).toHaveBeenCalledWith({
+        actorUserId: USER_ID,
+        action: 'PASSWORD_RESET',
+        entityType: 'AUTHENTICATION',
+        entityId: USER_ID,
+        description: 'User reset their password using an OTP code.',
+        ipAddress: '203.0.113.10',
+        userAgent: 'vitest-agent',
+        requestId: 'request-1',
+      });
+    });
+
+    it('rejects a suspended account', async () => {
+      otpService.verifyPasswordResetCode.mockResolvedValue(
+        buildUser({ status: UserStatus.SUSPENDED }),
+      );
+
+      await expect(service.resetPassword(dto)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(usersService.completePasswordReset).not.toHaveBeenCalled();
+      expect(auditLogsService.record).not.toHaveBeenCalled();
+    });
+
+    it('propagates an invalid reset code without changing the password', async () => {
+      otpService.verifyPasswordResetCode.mockRejectedValue(
+        new UnauthorizedException('Invalid password reset code'),
+      );
+
+      await expect(service.resetPassword(dto)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(usersService.completePasswordReset).not.toHaveBeenCalled();
+    });
+  });
+
   describe('googleLogin', () => {
     const profile: GoogleProfile = {
       googleId: 'google-sub-123',
@@ -470,6 +618,186 @@ describe('AuthService', () => {
       await expect(service.googleLogin(profile)).rejects.toBeInstanceOf(
         UnauthorizedException,
       );
+    });
+  });
+
+  describe('refreshTokens', () => {
+    const future = new Date(Date.now() + 60 * 60 * 1000);
+    const storedToken = {
+      id: 'old-token-id',
+      userId: USER_ID,
+      revokedAt: null as Date | null,
+      expiresAt: future,
+    };
+
+    it('rotates the refresh token and issues a new token pair', async () => {
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: USER_ID,
+        type: 'refresh',
+      });
+      refreshTokensRepository.findByTokenHash.mockResolvedValue(storedToken);
+      usersService.findById.mockResolvedValue(
+        buildUser({ status: UserStatus.ACTIVE, isEmailVerified: true }),
+      );
+      refreshTokensRepository.create.mockResolvedValue({
+        id: 'new-token-id',
+      });
+
+      const result = await service.refreshTokens('old-refresh-token', {
+        ipAddress: '203.0.113.10',
+        userAgent: 'vitest-agent',
+        requestId: 'request-1',
+      });
+
+      expect(jwtService.verifyAsync).toHaveBeenCalledWith(
+        'old-refresh-token',
+        { secret: 'refresh-secret' },
+      );
+      expect(result.accessToken).toBe('signed-token');
+      expect(result.refreshToken).toBe('signed-refresh-token');
+      expect(refreshTokensRepository.revoke).toHaveBeenCalledWith(
+        'old-token-id',
+        'new-token-id',
+      );
+      expect(auditLogsService.record).toHaveBeenCalledWith({
+        actorUserId: USER_ID,
+        action: 'TOKEN_REFRESHED',
+        entityType: 'AUTHENTICATION',
+        entityId: USER_ID,
+        description: 'User refreshed their access token.',
+        ipAddress: '203.0.113.10',
+        userAgent: 'vitest-agent',
+        requestId: 'request-1',
+      });
+    });
+
+    it('rejects a token that fails verification', async () => {
+      jwtService.verifyAsync.mockRejectedValue(new Error('jwt expired'));
+
+      await expect(
+        service.refreshTokens('bad-refresh-token'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(refreshTokensRepository.findByTokenHash).not.toHaveBeenCalled();
+    });
+
+    it('rejects a token that is not a refresh token', async () => {
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: USER_ID,
+        type: 'access',
+      });
+
+      await expect(
+        service.refreshTokens('access-token'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(refreshTokensRepository.findByTokenHash).not.toHaveBeenCalled();
+    });
+
+    it('rejects a token that is not stored', async () => {
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: USER_ID,
+        type: 'refresh',
+      });
+      refreshTokensRepository.findByTokenHash.mockResolvedValue(null);
+
+      await expect(
+        service.refreshTokens('unknown-refresh-token'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
+    it('revokes every session when a rotated token is reused', async () => {
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: USER_ID,
+        type: 'refresh',
+      });
+      refreshTokensRepository.findByTokenHash.mockResolvedValue({
+        ...storedToken,
+        revokedAt: new Date(),
+      });
+
+      await expect(
+        service.refreshTokens('reused-refresh-token'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(refreshTokensRepository.revokeAllForUser).toHaveBeenCalledWith(
+        USER_ID,
+      );
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: USER_ID,
+          action: 'REFRESH_TOKEN_REUSE_DETECTED',
+        }),
+      );
+      expect(refreshTokensRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects an expired stored token', async () => {
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: USER_ID,
+        type: 'refresh',
+      });
+      refreshTokensRepository.findByTokenHash.mockResolvedValue({
+        ...storedToken,
+        expiresAt: new Date(Date.now() - 1000),
+      });
+
+      await expect(
+        service.refreshTokens('expired-refresh-token'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(refreshTokensRepository.revoke).not.toHaveBeenCalled();
+    });
+
+    it('rejects an inactive user and revokes the token', async () => {
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: USER_ID,
+        type: 'refresh',
+      });
+      refreshTokensRepository.findByTokenHash.mockResolvedValue(storedToken);
+      usersService.findById.mockResolvedValue(
+        buildUser({ status: UserStatus.SUSPENDED }),
+      );
+
+      await expect(
+        service.refreshTokens('old-refresh-token'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(refreshTokensRepository.revoke).toHaveBeenCalledWith(
+        'old-token-id',
+      );
+      expect(refreshTokensRepository.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('logout', () => {
+    it('revokes the presented refresh token and records an audit event', async () => {
+      refreshTokensRepository.findByTokenHash.mockResolvedValue({
+        id: 'token-id',
+        userId: USER_ID,
+        revokedAt: null,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      });
+
+      const result = await service.logout('refresh-token', {
+        ipAddress: '203.0.113.10',
+      });
+
+      expect(refreshTokensRepository.revoke).toHaveBeenCalledWith('token-id');
+      expect(auditLogsService.record).toHaveBeenCalledWith({
+        actorUserId: USER_ID,
+        action: 'LOGOUT',
+        entityType: 'AUTHENTICATION',
+        entityId: USER_ID,
+        description: 'User logged out.',
+        ipAddress: '203.0.113.10',
+      });
+      expect(result.message).toBe('Logged out successfully.');
+    });
+
+    it('succeeds without revoking when the token is unknown', async () => {
+      refreshTokensRepository.findByTokenHash.mockResolvedValue(null);
+
+      const result = await service.logout('unknown-token');
+
+      expect(refreshTokensRepository.revoke).not.toHaveBeenCalled();
+      expect(auditLogsService.record).not.toHaveBeenCalled();
+      expect(result.message).toBe('Logged out successfully.');
     });
   });
 });

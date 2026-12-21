@@ -29,6 +29,13 @@ export interface EmailVerificationUpdate {
   status?: UserStatus;
 }
 
+export interface PasswordResetUpdate {
+  passwordResetCodeHash?: string | null;
+  passwordResetExpiresAt?: Date | null;
+  passwordResetAttempts?: number;
+  passwordResetSentAt?: Date | null;
+}
+
 @Injectable()
 export class UsersRepository {
   constructor(
@@ -145,6 +152,46 @@ export class UsersRepository {
     data: EmailVerificationUpdate,
   ): Promise<User | null> {
     await this.userRepository.update(id, data);
+    return this.findById(id);
+  }
+
+  /**
+   * Loads a user including the password-reset code hash, which the entity
+   * hides from ordinary queries via `select: false`.
+   */
+  async findByEmailForPasswordReset(email: string): Promise<User | null> {
+    return this.userRepository
+      .createQueryBuilder('user')
+      .addSelect('user.passwordResetCodeHash')
+      .where('user.email = :email', {
+        email: email.toLowerCase().trim(),
+      })
+      .getOne();
+  }
+
+  async updatePasswordReset(
+    id: string,
+    data: PasswordResetUpdate,
+  ): Promise<User | null> {
+    await this.userRepository.update(id, data);
+    return this.findById(id);
+  }
+
+  /**
+   * Sets the new password hash and clears any pending reset code so it cannot
+   * be replayed.
+   */
+  async completePasswordReset(
+    id: string,
+    passwordHash: string,
+  ): Promise<User | null> {
+    await this.userRepository.update(id, {
+      passwordHash,
+      passwordResetCodeHash: null,
+      passwordResetExpiresAt: null,
+      passwordResetAttempts: 0,
+      passwordResetSentAt: null,
+    });
     return this.findById(id);
   }
 

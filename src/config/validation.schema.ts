@@ -29,6 +29,10 @@ export const validationSchema = Joi.object({
 
   JWT_ACCESS_EXPIRES_IN: Joi.string().default('15m'),
 
+  JWT_REFRESH_SECRET: Joi.string().min(32).required(),
+
+  JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
+
   SMTP_HOST: Joi.string().optional(),
 
   SMTP_PORT: Joi.number().default(587),
@@ -60,17 +64,22 @@ export const validationSchema = Joi.object({
   // aba_payway (RSA-SHA256) and BAKONG_WEBHOOK_SECRET for bakong (HMAC-SHA256).
   PAYMENT_WEBHOOK_SECRET: Joi.string().optional(),
 
-  // ABA PayWay (sandbox) checkout + RSA-signed callback.
+  // ABA PayWay checkout with HMAC SHA-512 signing.
   // The gateway creates a PENDING payment and asks PayWay for a checkout URL;
   // the payment only becomes SUCCEEDED when PayWay's signed callback confirms it.
-  ABA_PAYWAY_ENV: Joi.string().valid('sandbox', 'production').optional(),
+  ABA_PAYWAY_ENV: Joi.string().valid('sandbox', 'production').default('sandbox'),
   ABA_PAYWAY_MERCHANT_ID: Joi.string().optional(),
-  ABA_PAYWAY_RSA_PUBLIC_KEY: Joi.string().optional(),
-  ABA_PAYWAY_RSA_PRIVATE_KEY: Joi.string().optional(),
-  ABA_PAYWAY_PURCHASE_URL: Joi.string().uri().optional(),
+  ABA_PAYWAY_API_KEY: Joi.string().optional(),
+  ABA_PAYWAY_BASE_URL: Joi.string().uri().optional(),
+  ABA_PAYWAY_PURCHASE_URL: Joi.string().optional(),
+  ABA_PAYWAY_CHECK_URL: Joi.string().optional(),
   ABA_PAYWAY_CALLBACK_URL: Joi.string().uri().optional(),
   ABA_PAYWAY_SUCCESS_URL: Joi.string().uri().optional(),
   ABA_PAYWAY_CANCEL_URL: Joi.string().uri().optional(),
+
+  // Legacy RSA keys (kept for backward compatibility, not used in new implementation)
+  ABA_PAYWAY_RSA_PUBLIC_KEY: Joi.string().optional(),
+  ABA_PAYWAY_RSA_PRIVATE_KEY: Joi.string().optional(),
 
   // Bakong (direct KHQR) integration.
   // Optional in development; the webhook endpoint fails closed (401) when unset.

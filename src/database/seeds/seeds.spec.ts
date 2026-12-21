@@ -92,10 +92,10 @@ describe('database seeds', () => {
     await seedPermissions(manager);
     await seedPermissions(manager);
 
-    expect(repository.save).toHaveBeenCalledTimes(97);
-    expect(rows).toHaveLength(97);
+    expect(repository.save).toHaveBeenCalledTimes(102);
+    expect(rows).toHaveLength(102);
     expect(new Set(rows.map((permission) => permission.code)).size).toBe(
-      97,
+      102,
     );
 
     const createStudent = rows.find(
@@ -154,7 +154,7 @@ describe('database seeds', () => {
     await seedRolePermissions(manager);
 
     expect(rolePermissionRepository.save).toHaveBeenCalledTimes(1);
-    expect(rolePermissionRows).toHaveLength(305);
+    expect(rolePermissionRows).toHaveLength(315);
 
     const codesFor = (roleCode: string): string[] => {
       const role = roleRows.find((item) => item.code === roleCode);
@@ -172,7 +172,7 @@ describe('database seeds', () => {
       return permissionCodes.sort((a, b) => a.localeCompare(b));
     };
 
-    expect(codesFor('SUPER_ADMIN')).toHaveLength(97);
+    expect(codesFor('SUPER_ADMIN')).toHaveLength(102);
     expect(codesFor('SUPER_ADMIN')).toContain('audit_logs.read');
     expect(codesFor('SUPER_ADMIN')).toContain('enrollments.change_status');
     expect(codesFor('SUPER_ADMIN')).toContain('invoices.void');
@@ -180,7 +180,9 @@ describe('database seeds', () => {
     expect(codesFor('SUPER_ADMIN')).toContain('memberships.purchase');
     expect(codesFor('SUPER_ADMIN')).toContain('subscriptions.retry_payment');
     expect(codesFor('SUPER_ADMIN')).toContain('subscription_plans.update');
-    expect(codesFor('ADMIN')).toHaveLength(90);
+    expect(codesFor('SUPER_ADMIN')).toContain('promotions.create');
+    expect(codesFor('SUPER_ADMIN')).toContain('promotions.activate');
+    expect(codesFor('ADMIN')).toHaveLength(95);
     expect(codesFor('ADMIN')).toContain('subscription_plans.create');
     expect(codesFor('ADMIN')).toContain('subscriptions.manage');
     expect(codesFor('ADMIN')).toContain('audit_logs.read');
@@ -194,6 +196,11 @@ describe('database seeds', () => {
     expect(codesFor('ADMIN')).toContain('receipts.read');
     expect(codesFor('ADMIN')).toContain('membership_plans.create');
     expect(codesFor('ADMIN')).toContain('memberships.renew');
+    expect(codesFor('ADMIN')).toContain('promotions.create');
+    expect(codesFor('ADMIN')).toContain('promotions.read');
+    expect(codesFor('ADMIN')).toContain('promotions.update');
+    expect(codesFor('ADMIN')).toContain('promotions.activate');
+    expect(codesFor('ADMIN')).toContain('promotions.disable');
     expect(codesFor('ADMIN')).not.toContain('roles.read');
     expect(codesFor('ADMIN')).not.toContain('permissions.read');
     expect(codesFor('ACADEMIC_MANAGER')).toHaveLength(58);

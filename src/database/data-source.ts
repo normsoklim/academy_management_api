@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { DataSource } from 'typeorm';
 
 import { User } from '../modules/users/entities/user.entity.js';
+import { RefreshToken } from '../modules/auth/entities/refresh-token.entity.js';
 import { Trainer } from '../modules/trainers/entities/trainer.entity.js';
 import { Student } from '../modules/students/entities/student.entity.js';
 import { Role } from '../modules/roles/entities/role.entity.js';
@@ -35,6 +36,13 @@ import { SubscriptionPlanFeature } from '../modules/subscriptions/entities/subsc
 import { Subscription } from '../modules/subscriptions/entities/subscription.entity.js';
 import { SubscriptionBillingCycle } from '../modules/subscriptions/entities/subscription-billing-cycle.entity.js';
 import { SubscriptionStatusHistory } from '../modules/subscriptions/entities/subscription-status-history.entity.js';
+import { Promotion } from '../modules/promotions/entities/promotion.entity.js';
+import { PromotionGroupTier } from '../modules/promotions/entities/promotion-group-tier.entity.js';
+import { PromotionUsage } from '../modules/promotions/entities/promotion-usage.entity.js';
+import { PromotionCourse } from '../modules/promotions/entities/promotion-course.entity.js';
+import { PromotionCategory } from '../modules/promotions/entities/promotion-category.entity.js';
+import { PromotionBatch } from '../modules/promotions/entities/promotion-batch.entity.js';
+import { EnrollmentDiscountSnapshot } from '../modules/promotions/entities/enrollment-discount-snapshot.entity.js';
 
 export default new DataSource({
   type: 'postgres',
@@ -57,6 +65,7 @@ export default new DataSource({
   // let the circular lazy relations resolve before metadata is built.
   entities: [
     User,
+    RefreshToken,
     Trainer,
     Student,
     Role,
@@ -90,6 +99,13 @@ export default new DataSource({
     Subscription,
     SubscriptionBillingCycle,
     SubscriptionStatusHistory,
+    Promotion,
+    PromotionGroupTier,
+    PromotionUsage,
+    PromotionCourse,
+    PromotionCategory,
+    PromotionBatch,
+    EnrollmentDiscountSnapshot,
   ],
   migrations: ['src/database/migrations/*{.ts,.js}'],
 

@@ -42,6 +42,8 @@ const modules: Record<string, string[]> = {
 
   enrollments: ['create', 'read', 'update', 'delete', 'change_status'],
 
+  promotions: ['create', 'read', 'update', 'activate', 'disable'],
+
   membership_plans: ['create', 'read', 'update'],
 
   memberships: ['purchase', 'read', 'cancel', 'renew'],

@@ -1,20 +1,36 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createSign } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { PaymentsService } from '../payments.service.js';
 import { PaymentMethod } from '../enums/payment-method.enum.js';
 import { PaymentProvider } from '../enums/payment-provider.enum.js';
 import { InitiatePaywayDto } from '../dto/initiate-payway.dto.js';
+import { PaywayHashService } from './payway-hash.service.js';
 
 import type { AuditRequestInfo } from '../../../common/request-info.js';
 
 interface PaywayPurchaseResponse {
-  checkoutUrl?: string;
-  payWayId?: string;
-  transactionId?: string;
-  txnRef?: string;
-  reference?: string;
+  checkout_url?: string;
+  payway_id?: string;
+  tran_id?: string;
+  description?: string;
+  qrString?: string;
+  qrImage?: string;
+  abapay_deeplink?: string;
+  status?:
+    | { code?: string; message?: string; tran_id?: string }
+    | string;
+  data?: {
+    checkout_url?: string;
+    payway_id?: string;
+    tran_id?: string;
+    description?: string;
+    qrString?: string;
+    qrImage?: string;
+    abapay_deeplink?: string;
+    [key: string]: unknown;
+  };
   [key: string]: unknown;
 }
 
@@ -32,10 +48,9 @@ interface PaywayPurchaseResponse {
  * never treated as proof of payment. If the purchase call fails, the pending
  * payment is rejected so its reservation is released.
  *
- * The exact request/response field names and the outbound request signing
- * scheme must be confirmed against the official PayWay sandbox contract before
- * going live; this implementation uses the common v1 shape and RSA-SHA256
- * signing over the JSON body.
+ * Uses HMAC SHA-512 signing and multipart/form-data as per ABA PayWay specification.
+ * API endpoint: POST /api/payment-gateway/v1/payments/purchase
+ * Hash format: req_time + merchant_id + tran_id + amount + currency
  */
 @Injectable()
 export class AbaPaywayGatewayService {
@@ -44,6 +59,7 @@ export class AbaPaywayGatewayService {
   constructor(
     private readonly paymentsService: PaymentsService,
     private readonly configService: ConfigService,
+    private readonly hashService: PaywayHashService,
   ) {}
 
   async initiate(
@@ -51,9 +67,13 @@ export class AbaPaywayGatewayService {
     actorUserId: string,
     requestInfo: AuditRequestInfo = {},
   ) {
-    const idempotencyKey =
-      dto.idempotencyKey ??
-      `payway-${actorUserId}-${dto.enrollmentId ?? 'invoice'}-${dto.invoiceId}-${dto.amount}`;
+    // Each checkout attempt gets its own payment. A deterministic key would
+    // make a failed/rejected attempt block every later retry for the same
+    // invoice, because create() returns the existing terminal payment. Callers
+    // that need replay protection pass an explicit idempotencyKey.
+    // The payments.idempotency_key column is varchar(100); `payway-` + a UUID
+    // is 43 characters.
+    const idempotencyKey = dto.idempotencyKey ?? `payway-${randomUUID()}`;
 
     const payment = await this.paymentsService.create(
       {
@@ -82,12 +102,23 @@ export class AbaPaywayGatewayService {
     }
 
     try {
-      const { transactionReference, checkoutUrl } = await this.requestCheckout(
+      const {
+        transactionReference,
+        checkoutUrl,
+        qrString,
+        qrImage,
+        abapayDeeplink,
+      } = await this.requestCheckout(
         payment.paymentNumber,
         dto.amount,
         payment.currency,
         dto.returnUrl,
         dto.cancelUrl,
+        dto.paymentOption,
+        dto.firstname,
+        dto.lastname,
+        dto.email,
+        dto.phone,
       );
 
       await this.paymentsService.attachProviderReference(
@@ -102,16 +133,28 @@ export class AbaPaywayGatewayService {
         status: payment.status,
         transactionReference,
         checkoutUrl,
+        qrString,
+        qrImage,
+        abapayDeeplink,
         alreadyInitiated: false,
       };
     } catch (error) {
-      // Release the reservation by failing the pending payment.
-      await this.paymentsService.reject(
-        payment.id,
-        actorUserId,
-        'PayWay checkout initiation failed.',
-        requestInfo,
-      );
+      // Release the reservation by failing the pending payment. Never let a
+      // cleanup failure mask the original PayWay error.
+      try {
+        await this.paymentsService.reject(
+          payment.id,
+          actorUserId,
+          'PayWay checkout initiation failed.',
+          requestInfo,
+        );
+      } catch (rejectError) {
+        this.logger.warn(
+          `Could not reject payment ${payment.paymentNumber} after a failed checkout: ${
+            rejectError instanceof Error ? rejectError.message : 'unknown error'
+          }`,
+        );
+      }
 
       this.logger.error(
         `PayWay checkout initiation failed for payment ${payment.paymentNumber}: ${
@@ -133,37 +176,71 @@ export class AbaPaywayGatewayService {
     currency: string,
     returnUrl?: string,
     cancelUrl?: string,
-  ): Promise<{ transactionReference: string; checkoutUrl: string }> {
-    const purchaseUrl = this.configService.get<string>('ABA_PAYWAY_PURCHASE_URL');
+    paymentOption?: string,
+    firstname?: string,
+    lastname?: string,
+    email?: string,
+    phone?: string,
+  ): Promise<{
+    transactionReference: string;
+    checkoutUrl: string | null;
+    qrString: string | null;
+    qrImage: string | null;
+    abapayDeeplink: string | null;
+  }> {
+    const baseUrl = this.configService.get<string>('ABA_PAYWAY_BASE_URL');
+    const purchasePath = this.configService.get<string>('ABA_PAYWAY_PURCHASE_URL');
     const merchantId = this.configService.get<string>('ABA_PAYWAY_MERCHANT_ID');
-    const privateKey = this.configService.get<string>('ABA_PAYWAY_RSA_PRIVATE_KEY');
+    const apiKey = this.configService.get<string>('ABA_PAYWAY_API_KEY');
 
-    if (!purchaseUrl || !merchantId) {
+    if (!baseUrl || !purchasePath || !merchantId || !apiKey) {
       throw new BadRequestException(
-        'PayWay purchase URL or merchant ID is not configured.',
+        'PayWay configuration is incomplete.',
       );
     }
 
-    const body: Record<string, unknown> = {
+    const url = `${baseUrl}${purchasePath}`;
+    const reqTime = this.hashService.formatRequestTime();
+    const tranId = orderId;
+
+    const successUrl =
+      returnUrl ?? this.configService.get<string>('ABA_PAYWAY_SUCCESS_URL', '');
+    const resolvedCancelUrl =
+      cancelUrl ?? this.configService.get<string>('ABA_PAYWAY_CANCEL_URL', '');
+
+    // PayWay signs every field it receives, in a fixed order. Build the
+    // field map once and use it for both the hash and the form body so the
+    // two can never drift apart.
+    const fields = {
+      req_time: reqTime,
       merchant_id: merchantId,
+      tran_id: tranId,
       amount,
+      firstname: firstname ?? '',
+      lastname: lastname ?? '',
+      email: email ?? '',
+      phone: phone ?? '',
+      type: 'purchase',
+      payment_option: paymentOption ?? '',
+      return_url: successUrl,
+      cancel_url: resolvedCancelUrl,
+      continue_success_url: successUrl,
       currency,
-      order_id: orderId,
-      return_url:
-        returnUrl ?? this.configService.get<string>('ABA_PAYWAY_SUCCESS_URL'),
-      cancel_url:
-        cancelUrl ?? this.configService.get<string>('ABA_PAYWAY_CANCEL_URL'),
     };
 
-    const signature = this.signRequest(body, privateKey);
+    const hash = this.hashService.generatePurchaseHash(fields, apiKey);
 
-    const response = await fetch(purchaseUrl, {
+    const formData = new FormData();
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== '') {
+        formData.append(key, value);
+      }
+    }
+    formData.append('hash', hash);
+
+    const response = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(signature ? { 'X-Signature': signature } : {}),
-      },
-      body: JSON.stringify(body),
+      body: formData,
       signal: AbortSignal.timeout(15000),
     });
 
@@ -174,34 +251,46 @@ export class AbaPaywayGatewayService {
     }
 
     const payload = (await response.json()) as PaywayPurchaseResponse;
-    const transactionReference =
-      payload.payWayId ??
-      payload.transactionId ??
-      payload.txnRef ??
-      payload.reference;
-    const checkoutUrl = payload.checkoutUrl;
 
-    if (!transactionReference || !checkoutUrl) {
+    // PayWay wraps the result in `data` on success and returns
+    // `{ status: { code, message } }` on failure. Accept both the nested and
+    // the flat shape so the gateway works across PayWay API versions.
+    const data = payload.data ?? payload;
+
+    const statusObject =
+      typeof payload.status === 'object' && payload.status !== null
+        ? payload.status
+        : undefined;
+    const statusCode = statusObject?.code;
+
+    if (statusCode && statusCode !== '00') {
       throw new BadRequestException(
-        'PayWay response is missing a transaction reference or checkout URL.',
+        `PayWay purchase rejected (${statusCode}): ${statusObject?.message ?? 'unknown error'}.`,
       );
     }
 
-    return { transactionReference, checkoutUrl };
-  }
+    // PayWay echoes the merchant tran_id in `status.tran_id`; `description`
+    // is a human-readable result ("success"), never a transaction reference.
+    const transactionReference =
+      data.payway_id ?? data.tran_id ?? statusObject?.tran_id ?? orderId;
+    const checkoutUrl = data.checkout_url ?? data.abapay_deeplink ?? null;
+    const qrString = data.qrString ?? null;
+    const qrImage = data.qrImage ?? null;
+    const abapayDeeplink = data.abapay_deeplink ?? null;
 
-  private signRequest(
-    body: Record<string, unknown>,
-    privateKey?: string,
-  ): string {
-    if (!privateKey) {
-      return '';
+    if (!transactionReference) {
+      throw new BadRequestException(
+        'PayWay response is missing a transaction reference.',
+      );
     }
 
-    const signer = createSign('RSA-SHA256');
-    signer.update(JSON.stringify(body));
-    signer.end();
-
-    return signer.sign(privateKey, 'base64');
+    return {
+      transactionReference,
+      checkoutUrl,
+      qrString,
+      qrImage,
+      abapayDeeplink,
+    };
   }
+
 }

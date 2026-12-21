@@ -110,6 +110,32 @@ export class User {
     nullable: true,
     select: false,
   })
+  passwordResetCodeHash: string | null;
+
+  @Column({
+    type: 'timestamp with time zone',
+    nullable: true,
+  })
+  passwordResetExpiresAt: Date | null;
+
+  @Column({
+    type: 'int',
+    default: 0,
+  })
+  passwordResetAttempts: number;
+
+  @Column({
+    type: 'timestamp with time zone',
+    nullable: true,
+  })
+  passwordResetSentAt: Date | null;
+
+  @Column({
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+    select: false,
+  })
   googleId: string | null;
 
   @OneToMany(() => UserRole, (userRole) => userRole.user)

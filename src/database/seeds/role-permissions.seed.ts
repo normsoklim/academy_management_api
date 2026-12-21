@@ -18,6 +18,7 @@ const rolePermissionMap: Record<string, string[]> = {
     'schedules.*',
     'attendance.*',
     'enrollments.*',
+    'promotions.*',
     'membership_plans.*',
     'memberships.*',
     'subscription_plans.*',

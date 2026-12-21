@@ -27,6 +27,11 @@ export class InitiatePaywayDto {
   @IsOptional()
   @IsString()
   @MaxLength(100)
+  paymentOption?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
   idempotencyKey?: string;
 
   @IsOptional()
@@ -38,4 +43,24 @@ export class InitiatePaywayDto {
   @IsString()
   @MaxLength(500)
   cancelUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  firstname?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  lastname?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  email?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  phone?: string;
 }

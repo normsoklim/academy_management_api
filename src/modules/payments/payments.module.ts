@@ -15,9 +15,8 @@ import { RefundsController } from './refunds.controller.js';
 import { PaywayController } from './payway.controller.js';
 import { PaymentWebhookController } from './webhooks/payment-webhook.controller.js';
 import { PaymentWebhookService } from './webhooks/payment-webhook.service.js';
-import { BakongTestController } from './bakong-test.controller.js';
-import { BakongTestService } from './bakong-test.service.js';
 import { BakongQrService } from './bakong-qr.service.js';
+
 
 import { PaymentsService } from './payments.service.js';
 import { RefundsService } from './refunds.service.js';
@@ -26,6 +25,9 @@ import { BakongPaymentProvider } from './providers/bakong-payment.provider.js';
 import { ManualPaymentProvider } from './providers/manual-payment.provider.js';
 import { AbaPaywayGatewayService } from './providers/aba-payway.gateway.service.js';
 import { AbaPaywayProvider } from './providers/aba-payway.provider.js';
+import { PaywayHashService } from './providers/payway-hash.service.js';
+import { PaywayVerificationService } from './providers/payway-verification.service.js';
+import { PaywayCallbackService } from './providers/payway-callback.service.js';
 
 import { AuditLogsModule } from '../audit-logs/audit-logs.module.js';
 import { PermissionsModule } from '../permissions/permissions.module.js';
@@ -59,7 +61,6 @@ import { SubscriptionsModule } from '../subscriptions/subscriptions.module.js';
     RefundsController,
     PaywayController,
     PaymentWebhookController,
-    BakongTestController,
   ],
   providers: [
     PaymentsService,
@@ -69,8 +70,10 @@ import { SubscriptionsModule } from '../subscriptions/subscriptions.module.js';
     ManualPaymentProvider,
     AbaPaywayGatewayService,
     AbaPaywayProvider,
+    PaywayHashService,
+    PaywayVerificationService,
+    PaywayCallbackService,
     PaymentWebhookService,
-    BakongTestService,
     BakongQrService,
   ],
   exports: [PaymentsService, RefundsService],

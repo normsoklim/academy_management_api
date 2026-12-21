@@ -42,16 +42,58 @@ export class MailService {
     otp: string,
     expiresMinutes: number,
   ): Promise<void> {
+    await this.sendCodeEmail({
+      email,
+      otp,
+      expiresMinutes,
+      subject: 'Verify your A&A-AMS email address',
+      heading: 'Verify your email',
+      intro: 'Use this code to verify your A&A-AMS account:',
+      devLabel: 'OTP',
+      missingSmtpMessage:
+        'SMTP_HOST is not configured; cannot send the verification email.',
+    });
+  }
+
+  async sendPasswordResetEmail(
+    email: string,
+    otp: string,
+    expiresMinutes: number,
+  ): Promise<void> {
+    await this.sendCodeEmail({
+      email,
+      otp,
+      expiresMinutes,
+      subject: 'Reset your A&A-AMS password',
+      heading: 'Reset your password',
+      intro: 'Use this code to reset the password for your A&A-AMS account:',
+      devLabel: 'password reset OTP',
+      missingSmtpMessage:
+        'SMTP_HOST is not configured; cannot send the password reset email.',
+    });
+  }
+
+  private async sendCodeEmail(params: {
+    email: string;
+    otp: string;
+    expiresMinutes: number;
+    subject: string;
+    heading: string;
+    intro: string;
+    devLabel: string;
+    missingSmtpMessage: string;
+  }): Promise<void> {
+    const { email, otp, expiresMinutes, subject, heading, intro, devLabel } =
+      params;
+
     if (!this.transporter) {
       if (process.env.NODE_ENV === 'production') {
-        throw new Error(
-          'SMTP_HOST is not configured; cannot send the verification email.',
-        );
+        throw new Error(params.missingSmtpMessage);
       }
 
       // Development convenience: print the code instead of sending email.
       this.logger.log(
-        `[dev] OTP for ${email}: ${otp} (expires in ${expiresMinutes} minutes)`,
+        `[dev] ${devLabel} for ${email}: ${otp} (expires in ${expiresMinutes} minutes)`,
       );
       return;
     }
@@ -59,12 +101,12 @@ export class MailService {
     await this.transporter.sendMail({
       from: this.from,
       to: email,
-      subject: 'Verify your A&A-AMS email address',
-      text: `Your verification code is ${otp}. It expires in ${expiresMinutes} minutes. Do not share this code with anyone.`,
+      subject,
+      text: `Your code is ${otp}. It expires in ${expiresMinutes} minutes. Do not share this code with anyone.`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-          <h2>Verify your email</h2>
-          <p>Use this code to verify your A&A-AMS account:</p>
+          <h2>${heading}</h2>
+          <p>${intro}</p>
           <p style="font-size: 32px; letter-spacing: 4px; font-weight: bold;">${otp}</p>
           <p>The code expires in ${expiresMinutes} minutes. Do not share it with anyone.</p>
         </div>

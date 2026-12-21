@@ -3,10 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>A&A-AMS Auth & Bakong Payment Test</title>
+    <title>A&A-AMS CRUD Test Console</title>
     <style>
       :root {
         color-scheme: light;
+        --bg: #f4f6f9;
+        --card: #ffffff;
+        --border: #e6e8eb;
+        --text: #1a1a1a;
+        --muted: #55606d;
+        --primary: #2563eb;
+        --primary-dark: #1d4ed8;
+        --danger: #b42318;
+        --ok: #067647;
       }
       * {
         box-sizing: border-box;
@@ -14,484 +23,1156 @@
       body {
         font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
         margin: 0;
-        min-height: 100vh;
-        background: #f4f6f9;
-        color: #1a1a1a;
-        padding: 24px;
+        background: var(--bg);
+        color: var(--text);
       }
-      .wrap {
-        max-width: 720px;
+      header {
+        background: #101828;
+        color: #fff;
+        padding: 14px 24px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
+      header h1 {
+        font-size: 16px;
+        margin: 0;
+      }
+      header .spacer {
+        flex: 1;
+      }
+      header input,
+      header select {
+        font: inherit;
+        font-size: 13px;
+        padding: 7px 10px;
+        border: 1px solid #344054;
+        border-radius: 8px;
+        background: #1d2939;
+        color: #fff;
+        min-width: 220px;
+      }
+      header button {
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        border: 1px solid #344054;
+        background: #1d2939;
+        color: #fff;
+        border-radius: 8px;
+        padding: 7px 12px;
+      }
+      header button:hover {
+        background: #344054;
+      }
+      nav {
+        display: flex;
+        gap: 6px;
+        padding: 12px 24px 0;
+        overflow-x: auto;
+        background: var(--bg);
+        position: sticky;
+        top: 49px;
+        z-index: 9;
+      }
+      nav button {
+        background: #fff;
+        color: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: 9px 9px 0 0;
+        border-bottom: 0;
+        padding: 9px 14px;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      nav button.active {
+        background: #fff;
+        color: var(--primary);
+        border-color: var(--primary);
+        font-weight: 700;
+      }
+      main {
+        padding: 18px 24px 60px;
+        max-width: 1280px;
         margin: 0 auto;
       }
       .card {
-        background: #fff;
-        padding: 28px 32px;
-        border-radius: 14px;
-        box-shadow: 0 12px 32px rgba(16, 24, 40, 0.1);
-        margin-bottom: 20px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 20px 22px;
+        margin-bottom: 18px;
       }
-      h1 {
-        font-size: 20px;
-        margin: 0 0 8px;
-      }
-      h2 {
+      .card h2 {
+        margin: 0 0 4px;
         font-size: 17px;
-        margin: 0 0 12px;
       }
-      p {
-        color: #555;
+      .card h3 {
+        margin: 22px 0 8px;
         font-size: 14px;
-        line-height: 1.5;
-        margin: 0 0 16px;
       }
-      code {
-        background: #eef1f5;
-        padding: 1px 5px;
-        border-radius: 4px;
-        font-size: 12.5px;
+      .hint {
+        color: var(--muted);
+        font-size: 13px;
+        margin: 0 0 14px;
+        line-height: 1.45;
       }
-      button {
+      .toolbar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+      .toolbar input,
+      .toolbar select,
+      .toolbar button,
+      .toolbar .field input,
+      .field input,
+      .field select {
         font: inherit;
-        font-weight: 600;
-        cursor: pointer;
-        border: 0;
-        border-radius: 9px;
-        padding: 11px 16px;
-        transition: background 0.15s ease, transform 0.05s ease;
-      }
-      button:active {
-        transform: translateY(1px);
-      }
-      button:focus-visible {
-        outline: 3px solid #93b4f5;
-        outline-offset: 2px;
-      }
-      button:disabled {
-        opacity: 0.55;
-        cursor: not-allowed;
-      }
-      .google {
+        font-size: 13px;
+        padding: 7px 10px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
         background: #fff;
-        color: #1a1a1a;
-        border: 1px solid #dadce0;
-        width: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
+        color: var(--text);
       }
-      .google:hover {
-        background: #f1f3f4;
+      .toolbar input,
+      .toolbar select {
+        min-width: 160px;
       }
-      .google svg {
-        width: 18px;
-        height: 18px;
-      }
-      .divider {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        margin: 18px 0;
-        color: #888;
-        font-size: 12px;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-      }
-      .divider::before,
-      .divider::after {
-        content: '';
-        flex: 1;
-        height: 1px;
-        background: #e6e8eb;
-      }
-      .primary {
-        background: #2563eb;
-        color: #fff;
-        width: 100%;
-      }
-      .primary:hover:not(:disabled) {
-        background: #1d4ed8;
-      }
-      .ghost {
-        background: #eef1f5;
-        color: #1a1a1a;
-      }
-      .ghost:hover:not(:disabled) {
-        background: #e2e6ec;
-      }
-      .success {
-        background: #067647;
-        color: #fff;
-      }
-      .success:hover:not(:disabled) {
-        background: #05603a;
-      }
-      .danger {
-        background: #b42318;
-        color: #fff;
-      }
-      .danger:hover:not(:disabled) {
-        background: #912018;
-      }
-      .profile {
-        text-align: left;
-        margin: 4px 0 20px;
-        border: 1px solid #e6e8eb;
-        border-radius: 10px;
-        overflow: hidden;
-      }
-      .profile .row {
-        display: flex;
-        justify-content: space-between;
-        gap: 16px;
-        font-size: 14px;
-        padding: 11px 14px;
-        border-bottom: 1px solid #eef0f3;
-      }
-      .profile .row:last-child {
-        border-bottom: 0;
-      }
-      .profile .k {
-        color: #666;
-        flex: 0 0 auto;
-      }
-      .profile .v {
+      .toolbar button {
+        cursor: pointer;
         font-weight: 600;
-        word-break: break-word;
-        text-align: right;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: #eef1f5;
       }
-      .hidden {
-        display: none !important;
+      .toolbar button.primary {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+      }
+      .toolbar button.primary:hover:not(:disabled) {
+        background: var(--primary-dark);
+      }
+      .toolbar button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
       }
       .msg {
         font-size: 13px;
-        color: #b00020;
-        margin: 0 0 18px;
-        text-align: left;
+        margin: 0 0 12px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: #fef3f2;
+        color: #b42318;
+        white-space: pre-wrap;
       }
       .msg.ok {
-        color: #067647;
+        background: #ecfdf3;
+        color: var(--ok);
       }
-      .note {
-        font-size: 12px;
-        color: #777;
-        margin: 18px 0 0;
-        line-height: 1.45;
-        text-align: left;
-        border-top: 1px solid #eef0f3;
-        padding-top: 14px;
+      .msg.info {
+        background: #eff8ff;
+        color: #175cd3;
       }
-      .spinner {
-        width: 22px;
-        height: 22px;
-        border: 3px solid #d7dce3;
-        border-top-color: #2563eb;
-        border-radius: 50%;
-        margin: 0 auto 14px;
-        animation: spin 0.8s linear infinite;
+      .msg.hidden {
+        display: none;
       }
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-      .field {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        margin-bottom: 14px;
-        text-align: left;
-      }
-      .field label {
-        font-size: 13px;
-        font-weight: 600;
-        color: #444;
-      }
-      .field input {
-        font: inherit;
-        font-size: 14px;
-        padding: 10px 12px;
-        border: 1px solid #d0d5dd;
-        border-radius: 8px;
+      table {
         width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
       }
-      .field input:focus {
-        outline: 2px solid #93b4f5;
-        border-color: #2563eb;
-      }
-      .row-actions {
-        display: flex;
-        gap: 10px;
-        flex-wrap: wrap;
-      }
-      .row-actions button {
-        flex: 1 1 auto;
-      }
-      .pay-list {
-        list-style: none;
-        margin: 16px 0 0;
-        padding: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-      .pay-item {
-        border: 1px solid #e6e8eb;
-        border-radius: 10px;
-        padding: 12px 14px;
+      th,
+      td {
         text-align: left;
+        padding: 9px 10px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
       }
-      .pay-item .top {
+      th {
+        background: #f9fafb;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--muted);
+        position: sticky;
+        top: 0;
+      }
+      tbody tr:hover {
+        background: #f9fbff;
+      }
+      td .actions {
         display: flex;
-        justify-content: space-between;
-        gap: 12px;
-        align-items: baseline;
+        gap: 6px;
         flex-wrap: wrap;
       }
-      .pay-item .num {
-        font-weight: 700;
-        font-size: 14px;
+      button.act {
+        font: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        border-radius: 7px;
+        border: 1px solid var(--border);
+        background: #fff;
+        padding: 5px 9px;
       }
-      .pay-item .meta {
-        font-size: 12.5px;
-        color: #666;
-        margin-top: 4px;
-        word-break: break-word;
+      button.act:hover {
+        background: #f2f4f7;
+      }
+      button.act.danger {
+        color: var(--danger);
+        border-color: #fda29b;
+      }
+      button.act.ok {
+        color: var(--ok);
+        border-color: #a6f4c5;
       }
       .badge {
         display: inline-block;
         font-size: 11px;
         font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
-        padding: 3px 8px;
+        text-transform: capitalize;
+        padding: 2px 8px;
         border-radius: 999px;
+        background: #eef1f5;
+        color: #344054;
       }
-      .badge.pending,
-      .badge.processing {
-        background: #fff4e5;
+      .badge.ok {
+        background: #ecfdf3;
+        color: #027a48;
+      }
+      .badge.warn {
+        background: #fffaeb;
         color: #b54708;
       }
-      .badge.succeeded {
-        background: #d1fadf;
-        color: #05603a;
+      .badge.danger {
+        background: #fef3f2;
+        color: #b42318;
       }
-      .badge.failed,
-      .badge.cancelled {
-        background: #feeceb;
-        color: #912018;
+      .meta {
+        color: var(--muted);
+        font-size: 12px;
+        margin-top: 8px;
       }
-      .pay-actions {
+      .form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 12px 16px;
+      }
+      .field {
         display: flex;
-        gap: 8px;
-        margin-top: 10px;
-        flex-wrap: wrap;
+        flex-direction: column;
+        gap: 4px;
       }
-      .pay-actions button {
-        padding: 8px 12px;
+      .field.full {
+        grid-column: 1 / -1;
+      }
+      .field label {
+        font-size: 12px;
+        font-weight: 600;
+        color: #344054;
+      }
+      .field .req {
+        color: var(--danger);
+      }
+      .field .check {
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
         font-size: 13px;
+        font-weight: 400;
+      }
+      .field .check input {
+        width: auto;
       }
       .detail {
         margin-top: 14px;
-        border-top: 1px dashed #e6e8eb;
+        border-top: 1px solid var(--border);
         padding-top: 12px;
         font-size: 13px;
-        text-align: left;
+        white-space: pre-wrap;
+        word-break: break-word;
       }
       .detail .k {
-        color: #666;
-      }
-      .detail .v {
+        color: var(--muted);
         font-weight: 600;
       }
-      .banner {
-        border-radius: 10px;
-        padding: 14px 16px;
-        margin-bottom: 16px;
-        font-size: 14px;
-        text-align: left;
+      .hidden {
+        display: none !important;
       }
-      .banner.success {
-        background: #ecfdf3;
-        border: 1px solid #abefc6;
-        color: #05603a;
+      .muted {
+        color: var(--muted);
       }
-      .banner.cancel {
-        background: #fffaeb;
-        border: 1px solid #fedf89;
-        color: #b54708;
+      .linklike {
+        background: none;
+        border: 0;
+        color: var(--primary);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        padding: 0;
+        text-decoration: underline;
+      }
+      #view-loading {
+        padding: 60px;
+        text-align: center;
+        color: var(--muted);
       }
     </style>
   </head>
   <body>
-    <div class="wrap">
-      <!-- Logged out -->
-      <section id="view-logged-out" class="card">
-        <h1>A&A-AMS Auth Test</h1>
-        <p>Sign in with your email and password (or Google) to exercise the Bakong payment tester.</p>
-
-        <form id="login-form" autocomplete="on">
-          <div class="field">
-            <label for="login-email">Email</label>
-            <input id="login-email" type="email" placeholder="admin@aa-ams.test" autocomplete="username" required />
-          </div>
-          <div class="field">
-            <label for="login-password">Password</label>
-            <input id="login-password" type="password" placeholder="Your password" autocomplete="current-password" required />
-          </div>
-          <p id="login-msg" class="msg hidden"></p>
-          <button id="btn-login" class="primary" type="submit">Sign in</button>
+    <header>
+      <h1>A&A-AMS CRUD Test Console</h1>
+      <div id="auth-header" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:260px;">
+        <form id="login-inline" style="display:flex; gap:6px; align-items:center;">
+          <input id="login-email" type="email" placeholder="Email" required />
+          <input id="login-password" type="password" placeholder="Password" required />
+          <button id="btn-login-inline" type="submit" class="primary" style="font-size:12px;padding:6px 10px;">Sign in</button>
         </form>
-
-        <div class="divider"><span>or</span></div>
-
-        <button id="btn-google" class="google" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.53 5.53 0 0 1-2.4 3.63v3h3.86c2.26-2.09 3.58-5.17 3.58-8.82z" />
-            <path fill="#34A853" d="M12 24c3.24 0 5.96-1.08 7.94-2.89l-3.86-3c-1.08.72-2.45 1.15-4.08 1.15-3.13 0-5.78-2.11-6.71-4.96H1.28v3.09A12 12 0 0 0 12 24z" />
-            <path fill="#FBBC05" d="M5.29 14.29a7.2 7.2 0 0 1 0-4.58V6.62H1.28a12 12 0 0 0 0 10.76l4.01-3.09z" />
-            <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.18 15.23 0 12 0 7.31 0 3.24 2.69 1.28 6.62l4.01 3.09C6.22 6.87 8.87 4.76 12 4.76z" />
-          </svg>
-          Sign in with Google
-        </button>
-      </section>
-
-      <!-- Loading -->
-      <section id="view-loading" class="card hidden">
-        <div class="spinner" role="status" aria-label="Loading"></div>
-        <h1>Please wait...</h1>
-        <p>Completing sign-in and fetching your profile.</p>
-      </section>
-
-      <!-- Error -->
-      <section id="view-error" class="card hidden">
-        <h1>Something went wrong</h1>
-        <p id="error-msg" class="msg"></p>
-        <button id="btn-back" class="primary" type="button">Back to sign in</button>
-      </section>
-
-      <!-- Logged in -->
-      <div id="view-logged-in" class="hidden">
-        <section class="card">
-          <h1>Signed in</h1>
-          <p>Your profile from <code>GET /auth/me</code>:</p>
-          <div class="profile">
-            <div class="row">
-              <span class="k">Name</span>
-              <span class="v" id="u-name"></span>
-            </div>
-            <div class="row">
-              <span class="k">Email</span>
-              <span class="v" id="u-email"></span>
-            </div>
-            <div class="row">
-              <span class="k">User ID</span>
-              <span class="v" id="u-id"></span>
-            </div>
-          </div>
-          <div class="row-actions">
-            <button id="btn-refresh" class="ghost" type="button">Refresh payments</button>
-            <button id="btn-signout" class="ghost" type="button">Sign out</button>
-          </div>
-        </section>
-
-        <section class="card">
-          <h2>Bakong Payment Tester</h2>
-          <p>
-            Create a KHQR payment routed to Bakong, then simulate a signed
-            provider webhook to exercise the real confirm/fail pipeline.
-            This endpoint is disabled in production.
-          </p>
-
-          <div id="banner" class="banner hidden"></div>
-
-          <div class="field">
-            <label for="enrollment-id">Enrollment ID (UUID)</label>
-            <input id="enrollment-id" type="text" placeholder="e.g. 3f1c...-..." autocomplete="off" />
-          </div>
-          <div class="field">
-            <label for="amount">Amount (USD)</label>
-            <input id="amount" type="text" value="100.00" autocomplete="off" />
-          </div>
-          <div class="row-actions">
-            <button id="btn-create" class="primary" type="button">Create Bakong payment</button>
-          </div>
-
-          <div id="qr-panel" class="card hidden" style="margin-top: 18px; background: #fafbfc;">
-            <h2 style="margin-top: 0;">KHQR code — scan to pay</h2>
-            <p id="qr-status" style="margin: 0 0 12px;"></p>
-            <div style="text-align: center;">
-              <img id="qr-image" alt="Bakong KHQR code" style="max-width: 280px; width: 100%; border: 1px solid #e6e8eb; border-radius: 10px; background: #fff; padding: 8px;" />
-            </div>
-            <div id="qr-details" class="detail" style="margin-top: 14px;"></div>
-            <div class="row-actions" style="margin-top: 14px;">
-              <button id="btn-regenerate" class="ghost" type="button">Regenerate QR</button>
-              <button id="btn-simulate-success" class="success" type="button">Simulate success (test)</button>
-              <button id="btn-simulate-failed" class="danger" type="button">Simulate failed (test)</button>
-            </div>
-            <p class="note" style="margin-top: 14px;">
-              In production the user scans this QR with their banking app and the
-              payment is confirmed by a signed Bakong webhook. The buttons above
-              are test-only and disabled in production.
-            </p>
-          </div>
-
-          <h2 style="margin-top: 22px;">Bakong payments</h2>
-          <div class="row-actions" style="margin-bottom: 12px;">
-            <button id="btn-list" class="ghost" type="button">Refresh list</button>
-          </div>
-          <ul id="pay-list" class="pay-list"></ul>
-          <p id="list-empty" class="note hidden">No Bakong payments found.</p>
-        </section>
-
-        <p class="note">
-          Test UI only. The access token is kept in this tab's
-          <code>sessionStorage</code> and cleared on sign out. This is not a
-          production authentication or payment flow.
-        </p>
+        <div id="login-msg-inline" class="msg" style="margin:0; padding:5px 8px; font-size:12px;"></div>
       </div>
-    </div>
+      <input id="api-base" value="http://localhost:4000/api/v1" title="API base URL" />
+      <input id="token" placeholder="Access token (optional)" autocomplete="off" />
+      <button id="btn-refresh">Reload</button>
+      <button id="btn-signout">Sign out</button>
+      <span class="spacer"></span>
+      <span id="whoami" class="muted" style="color:#98a2b3;font-size:13px;"></span>
+    </header>
+
+    <nav id="nav"></nav>
+
+    <main>
+      <div id="banner" class="msg hidden"></div>
+
+      <section id="view-loading" class="card">Loading…</section>
+      <section id="view-login" class="card hidden">
+        <h2>Sign in</h2>
+        <p class="hint">
+          Use the seeded admin (<code>admin@aa-ams.test</code>) or any account with the
+          permissions needed for the modules you want to edit. Log in here or paste a token
+          into the header. Most management endpoints require the relevant
+          <code>*.create/read/update/delete</code> permission.
+        </p>
+        <div id="login-err" class="msg hidden"></div>
+        <p style="margin:14px 0 0;">
+          <button id="btn-forgot-toggle" type="button" class="linklike">Forgot password?</button>
+        </p>
+        <div id="forgot-password-box" class="hidden" style="margin-top:14px; border-top:1px solid var(--border); padding-top:14px;">
+          <h3 style="margin:0 0 8px; font-size:14px;">Reset password with OTP</h3>
+          <p class="hint" style="margin-bottom:10px;">
+            Enter your account email to receive a 6-digit reset code, then enter the code and your new password.
+          </p>
+          <div class="form-grid">
+            <div class="field full">
+              <label for="forgot-email">Email</label>
+              <input id="forgot-email" type="email" placeholder="you@example.com" autocomplete="email" />
+            </div>
+            <div class="field full">
+              <label for="forgot-code">OTP code (6 digits)</label>
+              <input id="forgot-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code" />
+            </div>
+            <div class="field full">
+              <label for="forgot-new-password">New password (min 8 characters)</label>
+              <input id="forgot-new-password" type="password" placeholder="New password" autocomplete="new-password" />
+            </div>
+          </div>
+          <div id="forgot-msg" class="msg hidden" style="margin-top:10px;"></div>
+          <div class="toolbar" style="margin-top:10px;">
+            <button id="btn-send-reset-code" type="button" class="primary">Send reset code</button>
+            <button id="btn-reset-password" type="button">Reset password</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-console" class="hidden">
+        <div id="panel"></div>
+      </section>
+    </main>
 
     <script>
-      const API_BASE = 'http://localhost:4000/api/v1';
-      const GOOGLE_URL = API_BASE + '/auth/google';
-      const LOGIN_URL = API_BASE + '/auth/login';
-      const ME_URL = API_BASE + '/auth/me';
-      const PAYMENTS_URL = API_BASE + '/payments';
-      const BAKONG_QR_URL = API_BASE + '/payments/bakong/qr';
-      const BAKONG_SIMULATE_URL = API_BASE + '/payments/bakong/simulate-webhook';
-      const STORAGE_KEY = 'aa_ams_token';
+      'use strict';
 
-      const views = {
-        loggedOut: document.getElementById('view-logged-out'),
-        loading: document.getElementById('view-loading'),
-        loggedIn: document.getElementById('view-logged-in'),
-        error: document.getElementById('view-error'),
+      const STORAGE_TOKEN = 'aa_ams_token';
+      const STORAGE_REFRESH_TOKEN = 'aa_ams_refresh_token';
+      const STORAGE_BASE = 'aa_ams_api_base';
+      let API_BASE = localStorage.getItem(STORAGE_BASE) || 'http://localhost:4000/api/v1';
+      let token = localStorage.getItem(STORAGE_TOKEN) || '';
+      let refreshToken = localStorage.getItem(STORAGE_REFRESH_TOKEN) || '';
+      let currentModule = null;
+      let currentPage = 1;
+      let currentLimit = 20;
+      let searchTerm = '';
+      let queryParams = {};
+      let lastResult = null;
+
+      // ---------------------------------------------------------------------
+      // Modules describe the API surface. Each entry knows how to list, read,
+      // create, update and soft-delete (or deactivate) records, plus any
+      // extra action endpoints. Fields are the form definitions.
+      // ---------------------------------------------------------------------
+      const MODULES = {
+        users: {
+          label: 'Users',
+          icon: '👤',
+          description:
+            'Accounts. Create/edit users, soft-delete, and assign/remove roles.',
+          list: { path: '/users', pagination: false },
+          fields: [
+            { name: 'firstName', label: 'First name', req: true },
+            { name: 'lastName', label: 'Last name', req: true },
+            { name: 'email', label: 'Email', type: 'email', req: true },
+            { name: 'phone', label: 'Phone' },
+            {
+              name: 'status',
+              label: 'Status',
+              type: 'select',
+              options: ['ACTIVE', 'INACTIVE', 'SUSPENDED', 'PENDING_VERIFICATION', 'VERIFIED'],
+            },
+          ],
+          editFields: [
+            { name: 'firstName', label: 'First name', req: true },
+            { name: 'lastName', label: 'Last name', req: true },
+            { name: 'email', label: 'Email', type: 'email', req: true },
+            { name: 'phone', label: 'Phone' },
+            {
+              name: 'status',
+              label: 'Status',
+              type: 'select',
+              options: ['ACTIVE', 'INACTIVE', 'SUSPENDED', 'PENDING_VERIFICATION', 'VERIFIED'],
+            },
+          ],
+          actions: {
+            'Assign role': {
+              method: 'POST',
+              path: (rec) => '/users/' + rec.id + '/roles',
+              body: (rec) => ({ roleId: rec.__roleId }),
+              fields: [{ name: '__roleId', label: 'Role ID (UUID)', req: true }],
+            },
+            'Remove role': {
+              method: 'DELETE',
+              path: (rec) => '/users/' + rec.id + '/roles/' + rec.__roleId,
+              confirm: 'Remove this role from the user?',
+            },
+          },
+        },
+
+        roles: {
+          label: 'Roles',
+          icon: '🛡️',
+          description:
+            'Roles and their codes. Create/update roles, deactivate (soft-delete) them, and assign/remove roles for users.',
+          list: { path: '/roles' },
+          fields: [
+            { name: 'name', label: 'Name', req: true },
+            { name: 'code', label: 'Code (uppercase, e.g. ADMIN)', req: true, hint: 'Uppercase letters, digits, underscores.' },
+            { name: 'description', label: 'Description' },
+          ],
+          editFields: [
+            { name: 'name', label: 'Name', req: true },
+            { name: 'code', label: 'Code', req: true },
+            { name: 'description', label: 'Description' },
+          ],
+          actions: {
+            'Deactivate': {
+              method: 'DELETE',
+              path: (rec) => '/roles/' + rec.id,
+              confirm: 'Deactivate this role?',
+            },
+            'Assign role to user': {
+              method: 'POST',
+              path: (rec) => '/users/' + rec.__userId + '/roles',
+              body: (rec) => ({ roleId: rec.id }),
+              fields: [{ name: '__userId', label: 'User ID (UUID)', req: true }],
+            },
+            'Remove role from user': {
+              method: 'DELETE',
+              path: (rec) => '/users/' + rec.__userId + '/roles/' + rec.id,
+              confirm: 'Remove this role from the user?',
+              fields: [{ name: '__userId', label: 'User ID (UUID)', req: true }],
+            },
+          },
+        },
+
+        permissions: {
+          label: 'Permissions',
+          icon: '🔑',
+          description:
+            'List permission modules/permissions and assign or remove permissions on a role.',
+          list: { path: '/permissions', custom: true },
+          fields: [],
+          actions: {
+            'Assign permissions to role': {
+              method: 'POST',
+              path: (rec) => '/permissions/roles/' + rec.id,
+              body: (rec) => ({ permissionIds: rec.__permissionIds.split(',').filter(Boolean) }),
+              fields: [
+                { name: '__permissionIds', label: 'Permission IDs (comma-separated UUIDs)', req: true },
+              ],
+            },
+            'Remove permission from role': {
+              method: 'DELETE',
+              path: (rec) => '/permissions/roles/' + rec.id + '/' + rec.__permissionId,
+              confirm: 'Remove this permission from the role?',
+              fields: [{ name: '__permissionId', label: 'Permission ID (UUID)', req: true }],
+            },
+          },
+        },
+
+        students: {
+          label: 'Students',
+          icon: '🎓',
+          description:
+            'Student profiles (linked to an optional login user). Create/edit, change status, deactivate, restore, soft-delete.',
+          list: { path: '/students' },
+          fields: [
+            { name: 'firstName', label: 'First name', req: true },
+            { name: 'lastName', label: 'Last name', req: true },
+            { name: 'gender', label: 'Gender', type: 'select', options: ['male', 'female', 'other', 'prefer_not_to_say'] },
+            { name: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+            { name: 'email', label: 'Email', type: 'email' },
+            { name: 'phone', label: 'Phone' },
+            { name: 'address', label: 'Address' },
+            { name: 'guardianName', label: 'Guardian name' },
+            { name: 'guardianPhone', label: 'Guardian phone' },
+            { name: 'guardianRelationship', label: 'Guardian relationship' },
+            { name: 'notes', label: 'Notes', type: 'textarea' },
+            { name: 'userId', label: 'Linked user ID (UUID, optional)', hint: 'Optional login account to link.' },
+          ],
+          editFields: [
+            { name: 'firstName', label: 'First name', req: true },
+            { name: 'lastName', label: 'Last name', req: true },
+            { name: 'gender', label: 'Gender', type: 'select', options: ['male', 'female', 'other', 'prefer_not_to_say'] },
+            { name: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+            { name: 'email', label: 'Email', type: 'email' },
+            { name: 'phone', label: 'Phone' },
+            { name: 'address', label: 'Address' },
+            { name: 'guardianName', label: 'Guardian name' },
+            { name: 'guardianPhone', label: 'Guardian phone' },
+            { name: 'guardianRelationship', label: 'Guardian relationship' },
+            { name: 'notes', label: 'Notes', type: 'textarea' },
+            { name: 'userId', label: 'Linked user ID (UUID, optional)' },
+            { name: 'status', label: 'Status', type: 'select', options: ['active', 'inactive', 'graduated', 'suspended'] },
+          ],
+          actions: {
+            'Deactivate': { method: 'PATCH', path: (rec) => '/students/' + rec.id + '/deactivate', confirm: 'Deactivate this student?' },
+            'Restore': { method: 'PATCH', path: (rec) => '/students/' + rec.id + '/restore', confirm: 'Restore this student?' },
+            'Delete': { method: 'DELETE', path: (rec) => '/students/' + rec.id, confirm: 'Soft-delete this student?' },
+          },
+        },
+
+        trainers: {
+          label: 'Trainers',
+          icon: '🧑‍🏫',
+          description:
+            'Trainer profiles. Create/edit, change status, deactivate, restore, soft-delete.',
+          list: { path: '/trainers' },
+          fields: [
+            { name: 'firstName', label: 'First name', req: true },
+            { name: 'lastName', label: 'Last name', req: true },
+            { name: 'gender', label: 'Gender', type: 'select', options: ['male', 'female', 'other', 'prefer_not_to_say'] },
+            { name: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+            { name: 'email', label: 'Email', type: 'email' },
+            { name: 'phone', label: 'Phone' },
+            { name: 'address', label: 'Address' },
+            { name: 'qualification', label: 'Qualification' },
+            { name: 'specialization', label: 'Specialization' },
+            { name: 'experienceYears', label: 'Experience years', type: 'number', min: 0, max: 60 },
+            { name: 'bio', label: 'Bio', type: 'textarea' },
+            { name: 'employmentType', label: 'Employment type', type: 'select', options: ['full_time', 'part_time', 'contract'] },
+            { name: 'hireDate', label: 'Hire date', type: 'date' },
+            { name: 'notes', label: 'Notes', type: 'textarea' },
+            { name: 'userId', label: 'Linked user ID (UUID, optional)' },
+          ],
+          editFields: [
+            { name: 'firstName', label: 'First name', req: true },
+            { name: 'lastName', label: 'Last name', req: true },
+            { name: 'gender', label: 'Gender', type: 'select', options: ['male', 'female', 'other', 'prefer_not_to_say'] },
+            { name: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+            { name: 'email', label: 'Email', type: 'email' },
+            { name: 'phone', label: 'Phone' },
+            { name: 'address', label: 'Address' },
+            { name: 'qualification', label: 'Qualification' },
+            { name: 'specialization', label: 'Specialization' },
+            { name: 'experienceYears', label: 'Experience years', type: 'number', min: 0, max: 60 },
+            { name: 'bio', label: 'Bio', type: 'textarea' },
+            { name: 'employmentType', label: 'Employment type', type: 'select', options: ['full_time', 'part_time', 'contract'] },
+            { name: 'hireDate', label: 'Hire date', type: 'date' },
+            { name: 'notes', label: 'Notes', type: 'textarea' },
+            { name: 'userId', label: 'Linked user ID (UUID, optional)' },
+            { name: 'status', label: 'Status', type: 'select', options: ['active', 'inactive', 'on_leave', 'suspended'] },
+          ],
+          actions: {
+            'Deactivate': { method: 'PATCH', path: (rec) => '/trainers/' + rec.id + '/deactivate', confirm: 'Deactivate this trainer?' },
+            'Restore': { method: 'PATCH', path: (rec) => '/trainers/' + rec.id + '/restore', confirm: 'Restore this trainer?' },
+            'Delete': { method: 'DELETE', path: (rec) => '/trainers/' + rec.id, confirm: 'Soft-delete this trainer?' },
+          },
+        },
+
+        courseCategories: {
+          label: 'Course categories',
+          icon: '🗂️',
+          description:
+            'Course categories (name + uppercase code, e.g. WEB_DEVELOPMENT). Create/update, soft-delete.',
+          list: { path: '/course-categories' },
+          fields: [
+            { name: 'name', label: 'Name', req: true },
+            { name: 'code', label: 'Code (uppercase, e.g. WEB_DEVELOPMENT)', req: true },
+            { name: 'description', label: 'Description' },
+          ],
+          editFields: [
+            { name: 'name', label: 'Name', req: true },
+            { name: 'code', label: 'Code', req: true },
+            { name: 'description', label: 'Description' },
+            { name: 'isActive', label: 'Active', type: 'check' },
+          ],
+          actions: {
+            'Deactivate/Update': { method: 'PATCH', path: (rec) => '/course-categories/' + rec.id, body: (rec) => rec.__patch || {} },
+          },
+        },
+
+        courses: {
+          label: 'Courses',
+          icon: '📚',
+          description:
+            'Courses within a category. Create/edit, publish, archive, soft-delete. Status changes go through publish/archive.',
+          list: { path: '/courses' },
+          fields: [
+            { name: 'categoryId', label: 'Category ID (UUID)', req: true },
+            { name: 'title', label: 'Title', req: true },
+            { name: 'shortDescription', label: 'Short description' },
+            { name: 'description', label: 'Description', type: 'textarea' },
+            { name: 'learningObjectives', label: 'Learning objectives (comma-separated)', hint: 'Stored as an array.' },
+            { name: 'level', label: 'Level', type: 'select', options: ['beginner', 'intermediate', 'advanced'] },
+            { name: 'durationHours', label: 'Duration hours', type: 'number', req: true, min: 1, max: 10000 },
+            { name: 'price', label: 'Price (e.g. 150.00)' },
+            { name: 'currency', label: 'Currency', type: 'select', options: ['USD', 'KHR'] },
+            { name: 'thumbnailUrl', label: 'Thumbnail URL', type: 'url' },
+          ],
+          editFields: [
+            { name: 'categoryId', label: 'Category ID (UUID)' },
+            { name: 'title', label: 'Title' },
+            { name: 'shortDescription', label: 'Short description' },
+            { name: 'description', label: 'Description', type: 'textarea' },
+            { name: 'learningObjectives', label: 'Learning objectives (comma-separated)' },
+            { name: 'level', label: 'Level', type: 'select', options: ['beginner', 'intermediate', 'advanced'] },
+            { name: 'durationHours', label: 'Duration hours', type: 'number', min: 1, max: 10000 },
+            { name: 'price', label: 'Price' },
+            { name: 'currency', label: 'Currency', type: 'select', options: ['USD', 'KHR'] },
+            { name: 'thumbnailUrl', label: 'Thumbnail URL', type: 'url' },
+          ],
+          actions: {
+            'Publish': { method: 'PATCH', path: (rec) => '/courses/' + rec.id + '/publish', confirm: 'Publish this course?' },
+            'Archive': { method: 'PATCH', path: (rec) => '/courses/' + rec.id + '/archive', confirm: 'Archive this course?' },
+            'Delete': { method: 'DELETE', path: (rec) => '/courses/' + rec.id, confirm: 'Soft-delete this course?' },
+          },
+        },
+
+        batches: {
+          label: 'Batches',
+          icon: '🗓️',
+          description:
+            'Batches (instances of a course). Create/edit, change status, soft-delete. Manage schedules and trainer assignments separately.',
+          list: { path: '/batches' },
+          fields: [
+            { name: 'courseId', label: 'Course ID (UUID)', req: true },
+            { name: 'name', label: 'Name', req: true },
+            { name: 'description', label: 'Description' },
+            { name: 'startDate', label: 'Start date', type: 'date', req: true },
+            { name: 'endDate', label: 'End date', type: 'date', req: true },
+            { name: 'enrollmentStartDate', label: 'Enrollment start date', type: 'date', req: true },
+            { name: 'enrollmentEndDate', label: 'Enrollment end date', type: 'date', req: true },
+            { name: 'capacity', label: 'Capacity', type: 'number', req: true, min: 1, max: 10000 },
+            { name: 'price', label: 'Price (optional, overrides course price)' },
+            { name: 'currency', label: 'Currency', type: 'select', options: ['USD', 'KHR'] },
+          ],
+          editFields: [
+            { name: 'courseId', label: 'Course ID (UUID)' },
+            { name: 'name', label: 'Name' },
+            { name: 'description', label: 'Description' },
+            { name: 'startDate', label: 'Start date', type: 'date' },
+            { name: 'endDate', label: 'End date', type: 'date' },
+            { name: 'enrollmentStartDate', label: 'Enrollment start date', type: 'date' },
+            { name: 'enrollmentEndDate', label: 'Enrollment end date', type: 'date' },
+            { name: 'capacity', label: 'Capacity', type: 'number', min: 1, max: 10000 },
+            { name: 'price', label: 'Price' },
+            { name: 'currency', label: 'Currency', type: 'select', options: ['USD', 'KHR'] },
+          ],
+          actions: {
+            'Change status': {
+              method: 'PATCH',
+              path: (rec) => '/batches/' + rec.id + '/status',
+              body: (rec) => ({ status: rec.__status, reason: rec.__reason || undefined }),
+              fields: [
+                { name: '__status', label: 'New status', type: 'select', req: true, options: ['draft', 'upcoming', 'ongoing', 'completed', 'cancelled'] },
+                { name: '__reason', label: 'Reason (optional)' },
+              ],
+              confirm: 'Change batch status?',
+            },
+            'Add schedule': {
+              method: 'POST',
+              path: (rec) => '/batches/schedules',
+              body: (rec) => ({
+                batchId: rec.id,
+                day: rec.__day,
+                startTime: rec.__startTime,
+                endTime: rec.__endTime,
+                roomName: rec.__roomName || undefined,
+                locationNote: rec.__locationNote || undefined,
+              }),
+              fields: [
+                { name: '__day', label: 'Day', type: 'select', req: true, options: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] },
+                { name: '__startTime', label: 'Start time (HH:mm)', req: true, placeholder: '18:00' },
+                { name: '__endTime', label: 'End time (HH:mm)', req: true, placeholder: '20:00' },
+                { name: '__roomName', label: 'Room name' },
+                { name: '__locationNote', label: 'Location note' },
+              ],
+              confirm: 'Add this schedule?',
+            },
+            'Assign trainer': {
+              method: 'POST',
+              path: (rec) => '/batches/trainers',
+              body: (rec) => ({ batchId: rec.id, trainerId: rec.__trainerId, isPrimary: rec.__isPrimary === true }),
+              fields: [
+                { name: '__trainerId', label: 'Trainer ID (UUID)', req: true },
+                { name: '__isPrimary', label: 'Primary trainer', type: 'check' },
+              ],
+              confirm: 'Assign this trainer to the batch?',
+            },
+            'Remove trainer': {
+              method: 'DELETE',
+              path: (rec) => '/batches/trainers/' + rec.__trainerId,
+              confirm: 'Remove this trainer from the batch?',
+              fields: [{ name: '__trainerId', label: 'Trainer ID (UUID)', req: true }],
+            },
+            'Update schedule': {
+              method: 'PATCH',
+              path: (rec) => '/batches/schedules/' + rec.__scheduleId,
+              body: (rec) => ({
+                day: rec.__day,
+                startTime: rec.__startTime,
+                endTime: rec.__endTime,
+                roomName: rec.__roomName || undefined,
+                locationNote: rec.__locationNote || undefined,
+              }),
+              fields: [
+                { name: '__scheduleId', label: 'Schedule ID (UUID)', req: true },
+                { name: '__day', label: 'Day', type: 'select', req: true, options: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] },
+                { name: '__startTime', label: 'Start time (HH:mm)', req: true },
+                { name: '__endTime', label: 'End time (HH:mm)', req: true },
+                { name: '__roomName', label: 'Room name' },
+                { name: '__locationNote', label: 'Location note' },
+              ],
+              confirm: 'Update this schedule?',
+            },
+            'Delete schedule': {
+              method: 'DELETE',
+              path: (rec) => '/batches/schedules/' + rec.__scheduleId,
+              confirm: 'Delete this schedule?',
+              fields: [{ name: '__scheduleId', label: 'Schedule ID (UUID)', req: true }],
+            },
+            'Delete': { method: 'DELETE', path: (rec) => '/batches/' + rec.id, confirm: 'Soft-delete this batch?' },
+          },
+        },
+
+        enrollments: {
+          label: 'Enrollments',
+          icon: '📝',
+          description:
+            'Student → batch enrollments. Create (with optional discount), edit notes, change status (valid transitions only), soft-delete cancelled enrollments.',
+          list: { path: '/enrollments' },
+          fields: [
+            { name: 'studentId', label: 'Student ID (UUID)', req: true },
+            { name: 'batchId', label: 'Batch ID (UUID)', req: true },
+            { name: 'discountAmount', label: 'Discount amount (optional)' },
+            { name: 'notes', label: 'Notes', type: 'textarea' },
+          ],
+          editFields: [{ name: 'notes', label: 'Notes', type: 'textarea' }],
+          actions: {
+            'Change status': {
+              method: 'PATCH',
+              path: (rec) => '/enrollments/' + rec.id + '/status',
+              body: (rec) => ({ status: rec.__status, reason: rec.__reason || undefined }),
+              fields: [
+                { name: '__status', label: 'New status', type: 'select', req: true, options: ['pending', 'confirmed', 'active', 'completed', 'cancelled'] },
+                { name: '__reason', label: 'Reason (optional)' },
+              ],
+              confirm: 'Change enrollment status?',
+            },
+            'Delete': { method: 'DELETE', path: (rec) => '/enrollments/' + rec.id, confirm: 'Soft-delete this cancelled enrollment?' },
+          },
+        },
+
+        invoices: {
+          label: 'Invoices',
+          icon: '🧾',
+          description:
+            'Invoices for an enrollment. Create+issue, list/view, void (with reason). PDFs are available from the API.',
+          list: { path: '/invoices' },
+          fields: [
+            { name: 'enrollmentId', label: 'Enrollment ID (UUID)', req: true },
+            { name: 'dueDate', label: 'Due date', type: 'date' },
+            { name: 'billingPurpose', label: 'Billing purpose (1–50 chars)' },
+            { name: 'notes', label: 'Notes', type: 'textarea' },
+          ],
+          editFields: [],
+          actions: {
+            'Void': {
+              method: 'POST',
+              path: (rec) => '/invoices/' + rec.id + '/void',
+              body: (rec) => ({ reason: rec.__reason }),
+              fields: [{ name: '__reason', label: 'Reason (min 5 chars)', req: true }],
+              confirm: 'Void this invoice?',
+            },
+          },
+        },
+
+        receipts: {
+          label: 'Receipts',
+          icon: '🔍',
+          description:
+            'Read-only receipts for successful payments. Look up by payment ID or receipt ID; PDFs are served by the API.',
+          list: { path: '/receipts', custom: true },
+          fields: [],
+          actions: {},
+        },
+
+        payments: {
+          label: 'Payments',
+          icon: '💳',
+          description:
+            'Payments (installments) against an invoice. Create (status set by server), list/view, verify, reject, and request refunds.',
+          list: { path: '/payments' },
+          fields: [
+            { name: 'invoiceId', label: 'Invoice ID (UUID)', req: true },
+            { name: 'enrollmentId', label: 'Enrollment ID (UUID, optional for course fees)' },
+            { name: 'amount', label: 'Amount (e.g. 100.00)', req: true },
+            { name: 'method', label: 'Method', type: 'select', req: true, options: ['cash', 'bank_transfer', 'khqr', 'card', 'other'] },
+            { name: 'provider', label: 'Provider', type: 'select', options: ['aba_payway', 'bakong', 'manual'] },
+            { name: 'transactionReference', label: 'Transaction reference' },
+            { name: 'proofUrl', label: 'Proof URL', type: 'url' },
+            { name: 'notes', label: 'Notes', type: 'textarea' },
+          ],
+          editFields: [],
+          actions: {
+            'Verify': {
+              method: 'PATCH',
+              path: (rec) => '/payments/' + rec.id + '/verify',
+              body: (rec) => (rec.__reason ? { reason: rec.__reason } : {}),
+              fields: [{ name: '__reason', label: 'Reason (optional)' }],
+              confirm: 'Verify this payment?',
+            },
+            'Reject': {
+              method: 'PATCH',
+              path: (rec) => '/payments/' + rec.id + '/reject',
+              body: (rec) => ({ reason: rec.__reason }),
+              fields: [{ name: '__reason', label: 'Reason (min 3 chars)', req: true }],
+              confirm: 'Reject this payment?',
+            },
+            'Request refund': {
+              method: 'POST',
+              path: (rec) => '/payments/' + rec.id + '/refunds',
+              body: (rec) => ({ amount: rec.__amount, reason: rec.__reason }),
+              fields: [
+                { name: '__amount', label: 'Refund amount (e.g. 50.00)', req: true },
+                { name: '__reason', label: 'Reason (min 5 chars)', req: true },
+              ],
+              confirm: 'Request a refund?',
+            },
+          },
+        },
+
+        payway: {
+          label: 'PayWay',
+          icon: '🏦',
+          description:
+            'ABA PayWay test flow: initiate a checkout for an invoice, scan the KHQR with ABA Mobile, check status, verify with PayWay, and simulate a signed callback.',
+          list: { path: '/payments/payway', custom: true },
+          fields: [],
+          actions: {},
+        },
+
+        bakong: {
+          label: 'Bakong KHQR',
+          icon: '🇰🇭',
+          description:
+            'Bakong KHQR test flow: create a Bakong payment for an invoice, generate a real KHQR code, scan it with ABA Mobile, poll status, and simulate signed webhooks.',
+          list: { path: '/payments/bakong', custom: true },
+          fields: [],
+          actions: {},
+        },
+
+        refunds: {
+          label: 'Refunds',
+          icon: '↩️',
+          description:
+            'Refunds against a successful payment. Request is done from Payments; here you can approve, reject, process and complete an existing refund by ID.',
+          list: { path: '/payments', custom: true },
+          fields: [],
+          actions: {},
+          custom: {
+            endpoints: [
+              { label: 'Approve refund', method: 'PATCH', path: (rec) => '/payments/refunds/' + rec.__refundId + '/approve', body: () => ({}), fields: [{ name: '__refundId', label: 'Refund ID (UUID)', req: true }] },
+              { label: 'Reject refund', method: 'PATCH', path: (rec) => '/payments/refunds/' + rec.__refundId + '/reject', body: (rec) => ({ reason: rec.__reason }), fields: [{ name: '__refundId', label: 'Refund ID (UUID)', req: true }, { name: '__reason', label: 'Reason (min 5 chars)', req: true }] },
+              { label: 'Process refund', method: 'PATCH', path: (rec) => '/payments/refunds/' + rec.__refundId + '/process', body: () => ({}), fields: [{ name: '__refundId', label: 'Refund ID (UUID)', req: true }] },
+              { label: 'Complete refund', method: 'PATCH', path: (rec) => '/payments/refunds/' + rec.__refundId + '/complete', body: (rec) => ({ transactionReference: rec.__txnRef, reason: rec.__reason }), fields: [{ name: '__refundId', label: 'Refund ID (UUID)', req: true }, { name: '__txnRef', label: 'Outgoing transaction reference' }, { name: '__reason', label: 'Reason (optional)' }] },
+            ],
+          },
+        },
+
+        membershipPlans: {
+          label: 'Membership plans',
+          icon: '🎫',
+          description:
+            'Membership plans (monthly/yearly/custom). Create/update, deactivate. Public list shows active public plans only.',
+          list: { path: '/membership-plans/manage' },
+          fields: [
+            { name: 'code', label: 'Code', req: true },
+            { name: 'name', label: 'Name', req: true },
+            { name: 'description', label: 'Description', type: 'textarea' },
+            { name: 'durationType', label: 'Duration type', type: 'select', req: true, options: ['monthly', 'quarterly', 'yearly', 'custom', 'lifetime'] },
+            { name: 'durationDays', label: 'Duration days (required for custom)', type: 'number', min: 1, max: 3650 },
+            { name: 'price', label: 'Price (string, e.g. 99.00)', req: true },
+            { name: 'currency', label: 'Currency (3 chars, e.g. USD)', req: true },
+            { name: 'isActive', label: 'Active', type: 'check' },
+            { name: 'isPublic', label: 'Public', type: 'check' },
+            { name: 'sortOrder', label: 'Sort order', type: 'number', min: 0, max: 10000 },
+          ],
+          editFields: [
+            { name: 'code', label: 'Code' },
+            { name: 'name', label: 'Name' },
+            { name: 'description', label: 'Description', type: 'textarea' },
+            { name: 'durationType', label: 'Duration type', type: 'select', options: ['monthly', 'quarterly', 'yearly', 'custom', 'lifetime'] },
+            { name: 'durationDays', label: 'Duration days (custom)' },
+            { name: 'price', label: 'Price' },
+            { name: 'currency', label: 'Currency' },
+            { name: 'isActive', label: 'Active', type: 'check' },
+            { name: 'isPublic', label: 'Public', type: 'check' },
+            { name: 'sortOrder', label: 'Sort order' },
+          ],
+          actions: {
+            'Deactivate': { method: 'PATCH', path: (rec) => '/membership-plans/' + rec.id + '/deactivate', confirm: 'Deactivate this plan?' },
+          },
+        },
+
+        memberships: {
+          label: 'Memberships',
+          icon: '🎖️',
+          description:
+            'Student memberships. Purchase (self or admin), list/view, cancel (with reason), renew.',
+          list: { path: '/memberships' },
+          fields: [
+            { name: 'planId', label: 'Plan ID (UUID)', req: true },
+            { name: 'studentId', label: 'Student ID (UUID, admin purchase)' },
+            { name: 'notes', label: 'Notes', type: 'textarea' },
+          ],
+          editFields: [],
+          actions: {
+            'Cancel': {
+              method: 'PATCH',
+              path: (rec) => '/memberships/' + rec.id + '/cancel',
+              body: (rec) => ({ reason: rec.__reason }),
+              fields: [{ name: '__reason', label: 'Reason (min 5 chars)', req: true }],
+              confirm: 'Cancel this membership?',
+            },
+            'Renew': {
+              method: 'POST',
+              path: (rec) => '/memberships/' + rec.id + '/renew',
+              body: () => ({}),
+              confirm: 'Renew this membership?',
+            },
+          },
+        },
+
+        subscriptionPlans: {
+          label: 'Subscription plans',
+          icon: '🔁',
+          description:
+            'Recurring subscription plans with optional features. Create/update, deactivate.',
+          list: { path: '/subscription-plans/manage' },
+          fields: [
+            { name: 'code', label: 'Code', req: true },
+            { name: 'name', label: 'Name', req: true },
+            { name: 'description', label: 'Description', type: 'textarea' },
+            { name: 'billingInterval', label: 'Billing interval', type: 'select', req: true, options: ['weekly', 'monthly', 'quarterly', 'yearly'] },
+            { name: 'intervalCount', label: 'Interval count', type: 'number', req: true, min: 1, max: 12 },
+            { name: 'price', label: 'Price (string)', req: true },
+            { name: 'currency', label: 'Currency (3 chars)', req: true },
+            { name: 'trialDays', label: 'Trial days', type: 'number', min: 0, max: 30 },
+            { name: 'isActive', label: 'Active', type: 'check' },
+            { name: 'isPublic', label: 'Public', type: 'check' },
+            { name: 'sortOrder', label: 'Sort order', type: 'number', min: 0, max: 10000 },
+            { name: 'features', label: 'Features (JSON array of {code,name,description?,isEnabled?})', type: 'textarea', full: true },
+          ],
+          editFields: [
+            { name: 'code', label: 'Code' },
+            { name: 'name', label: 'Name' },
+            { name: 'description', label: 'Description', type: 'textarea' },
+            { name: 'billingInterval', label: 'Billing interval', type: 'select', options: ['weekly', 'monthly', 'quarterly', 'yearly'] },
+            { name: 'intervalCount', label: 'Interval count', type: 'number', min: 1, max: 12 },
+            { name: 'price', label: 'Price' },
+            { name: 'currency', label: 'Currency' },
+            { name: 'trialDays', label: 'Trial days', type: 'number', min: 0, max: 30 },
+            { name: 'isActive', label: 'Active', type: 'check' },
+            { name: 'isPublic', label: 'Public', type: 'check' },
+            { name: 'sortOrder', label: 'Sort order' },
+            { name: 'features', label: 'Features (JSON array)', type: 'textarea', full: true },
+          ],
+          actions: {
+            'Deactivate': { method: 'PATCH', path: (rec) => '/subscription-plans/' + rec.id + '/deactivate', confirm: 'Deactivate this plan?' },
+          },
+        },
+
+        subscriptions: {
+          label: 'Subscriptions',
+          icon: '📅',
+          description:
+            'Student subscriptions. Subscribe (self/admin), list/view, cancel (immediate or period end), pause, resume, retry payment.',
+          list: { path: '/subscriptions' },
+          fields: [
+            { name: 'planId', label: 'Plan ID (UUID)', req: true },
+            { name: 'studentId', label: 'Student ID (UUID, admin subscribe)' },
+            { name: 'notes', label: 'Notes', type: 'textarea' },
+          ],
+          editFields: [],
+          actions: {
+            'Cancel': {
+              method: 'PATCH',
+              path: (rec) => '/subscriptions/' + rec.id + '/cancel',
+              body: (rec) => ({ reason: rec.__reason, cancelAtPeriodEnd: rec.__atPeriodEnd === true }),
+              fields: [
+                { name: '__reason', label: 'Reason (min 5 chars)', req: true },
+                { name: '__atPeriodEnd', label: 'Cancel at period end', type: 'check' },
+              ],
+              confirm: 'Cancel this subscription?',
+            },
+            'Pause': { method: 'PATCH', path: (rec) => '/subscriptions/' + rec.id + '/pause', body: () => ({}), confirm: 'Pause this subscription?' },
+            'Resume': { method: 'PATCH', path: (rec) => '/subscriptions/' + rec.id + '/resume', body: () => ({}), confirm: 'Resume this subscription?' },
+            'Retry payment': {
+              method: 'POST',
+              path: (rec) => '/subscriptions/' + rec.id + '/retry-payment',
+              body: (rec) => ({ billingCycleId: rec.__cycleId, invoiceId: rec.__invoiceId }),
+              fields: [
+                { name: '__cycleId', label: 'Billing cycle ID (UUID, optional)' },
+                { name: '__invoiceId', label: 'Invoice ID (UUID, optional)' },
+              ],
+              confirm: 'Prepare retry payment?',
+            },
+          },
+        },
+
+        auditLogs: {
+          label: 'Audit logs',
+          icon: '📜',
+          description:
+            'Read-only audit log entries (who did what, when). Filter by actor/entity/action/date.',
+          list: { path: '/audit-logs', custom: true },
+          fields: [],
+          actions: {},
+        },
       };
 
-      function show(name) {
-        Object.entries(views).forEach(([key, el]) => {
-          el.classList.toggle('hidden', key !== name);
+      const ORDER = [
+        'users', 'roles', 'permissions', 'students', 'trainers', 'courseCategories',
+        'courses', 'batches', 'enrollments', 'invoices', 'receipts', 'payments',
+        'payway', 'bakong', 'refunds', 'membershipPlans', 'memberships', 'subscriptionPlans', 'subscriptions', 'auditLogs',
+      ];
+
+      // ---------------------------------------------------------------------
+      // Helpers
+      // ---------------------------------------------------------------------
+      function el(tag, attrs = {}, children = []) {
+        const node = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          if (v === undefined || v === null) continue;
+          if (k === 'class') node.className = v;
+          else if (k === 'html') node.innerHTML = v;
+          else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+          else node.setAttribute(k, v);
+        }
+        (Array.isArray(children) ? children : [children]).forEach((c) => {
+          if (c === null || c === undefined) return;
+          node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
         });
+        return node;
       }
 
-      function signOut() {
-        sessionStorage.removeItem(STORAGE_KEY);
-        show('loggedOut');
+      function badge(status) {
+        const s = String(status || 'unknown').toLowerCase();
+        const cls = ['succeeded', 'active', 'published', 'paid', 'approved', 'verified', 'completed'].includes(s)
+          ? 'ok'
+          : ['failed', 'cancelled', 'void', 'inactive', 'suspended', 'draft', 'pending_payment', 'past_due', 'expired'].includes(s)
+            ? 'danger'
+            : 'warn';
+        return el('span', { class: 'badge ' + cls, title: String(status) }, String(status || 'unknown'));
       }
 
-      function getToken() {
-        return sessionStorage.getItem(STORAGE_KEY);
+      function showBanner(text, kind) {
+        const b = document.getElementById('banner');
+        b.textContent = text || '';
+        b.className = 'msg ' + (kind || '') + (text ? '' : ' hidden');
+      }
+      function clearBanner() {
+        const b = document.getElementById('banner');
+        b.textContent = '';
+        b.classList.add('hidden');
       }
 
-      async function apiFetch(path, options = {}) {
-        const token = getToken();
-        const headers = Object.assign(
-          { 'Content-Type': 'application/json' },
-          options.headers || {},
-        );
+      function setTokens(accessToken, newRefreshToken) {
+        token = accessToken || '';
+        if (token) localStorage.setItem(STORAGE_TOKEN, token);
+        else localStorage.removeItem(STORAGE_TOKEN);
+        if (newRefreshToken !== undefined) {
+          refreshToken = newRefreshToken || '';
+          if (refreshToken) localStorage.setItem(STORAGE_REFRESH_TOKEN, refreshToken);
+          else localStorage.removeItem(STORAGE_REFRESH_TOKEN);
+        }
+        updateWhoami();
+      }
+
+      let refreshPromise = null;
+
+      async function refreshAccessToken() {
+        if (!refreshToken) return false;
+        if (refreshPromise) return refreshPromise;
+        refreshPromise = (async () => {
+          try {
+            const res = await fetch(API_BASE + '/auth/refresh', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ refreshToken }),
+            });
+            let body = null;
+            try {
+              body = await res.json();
+            } catch (_) {
+              body = null;
+            }
+            const data = body && body.hasOwnProperty('data') ? body.data : body;
+            if (!res.ok || !data || !data.accessToken) return false;
+            setTokens(data.accessToken, data.refreshToken);
+            return true;
+          } catch (_) {
+            return false;
+          } finally {
+            refreshPromise = null;
+          }
+        })();
+        return refreshPromise;
+      }
+
+      async function apiFetch(path, options = {}, retried = false) {
+        const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
         if (token) headers.Authorization = 'Bearer ' + token;
-
         const res = await fetch(API_BASE + path, Object.assign({}, options, { headers }));
         let body = null;
         try {
@@ -499,398 +1180,1477 @@
         } catch (_) {
           body = null;
         }
+        if (res.status === 401 && !retried && refreshToken && path !== '/auth/refresh' && path !== '/auth/login') {
+          const refreshed = await refreshAccessToken();
+          if (refreshed) return apiFetch(path, options, true);
+        }
         if (!res.ok) {
           const detail =
-            (body && (body.message || body.error)) ||
+            (body && (typeof body.message === 'string' ? body.message : JSON.stringify(body.message || body.error || body))) ||
             'Request failed with ' + res.status;
           throw new Error(detail);
         }
-        // The global response interceptor wraps payloads in { data, ... }.
         return body && body.hasOwnProperty('data') ? body.data : body;
       }
 
-      function networkError() {
-        return new Error(
-          'Could not reach the API at ' + API_BASE + '. Is the backend running on port 4000?',
-        );
+      function unwrapList(data) {
+        if (Array.isArray(data)) return { items: data, meta: null };
+        if (data && Array.isArray(data.items)) return { items: data.items, meta: data.meta || null };
+        if (data && Array.isArray(data.data)) return { items: data.data, meta: data.meta || null };
+        return { items: [], meta: null };
       }
 
-      function showBanner(text, kind) {
-        const el = document.getElementById('banner');
-        el.textContent = text;
-        el.className = 'banner ' + (kind || '');
-        el.classList.remove('hidden');
-      }
-      function hideBanner() {
-        document.getElementById('banner').classList.add('hidden');
+      function formatValue(v) {
+        if (v === null || v === undefined) return '—';
+        if (typeof v === 'boolean') return v ? 'true' : 'false';
+        if (Array.isArray(v)) return v.join(', ');
+        if (typeof v === 'object') return JSON.stringify(v);
+        return String(v);
       }
 
-      function statusBadge(status) {
-        const s = String(status || 'unknown').toLowerCase();
-        return '<span class="badge ' + s + '">' + s + '</span>';
+      function uuidPattern() {
+        return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       }
 
-      function renderPayments(payments) {
-        const list = document.getElementById('pay-list');
-        const empty = document.getElementById('list-empty');
-        list.innerHTML = '';
+      // ---------------------------------------------------------------------
+      // Forms
+      // ---------------------------------------------------------------------
+      function buildField(f, value, onChange) {
+        const id = 'f-' + f.name;
+        const wrap = el('div', { class: 'field' + (f.full ? ' full' : '') });
+        const label = el('label', { for: id, class: '' });
+        label.appendChild(document.createTextNode(f.label || f.name));
+        if (f.req) label.appendChild(el('span', { class: 'req' }, ' *'));
+        if (f.hint) label.title = f.hint;
 
-        if (!payments || payments.length === 0) {
-          empty.classList.remove('hidden');
-          return;
+        let input;
+        if (f.type === 'textarea') {
+          input = el('textarea', { id, rows: 3 });
+        } else if (f.type === 'select') {
+          input = el('select', { id });
+          input.appendChild(el('option', { value: '' }, f.options ? '— select —' : ''));
+          (f.options || []).forEach((o) => input.appendChild(el('option', { value: o }, o)));
+        } else if (f.type === 'check') {
+          wrap.classList.add('check');
+          input = el('input', { id, type: 'checkbox' });
+          wrap.appendChild(label);
+          wrap.appendChild(input);
+          if (onChange) input.addEventListener('change', () => onChange(input.checked));
+          return wrap;
+        } else {
+          input = el('input', { id, type: f.type || 'text' });
+          if (f.min !== undefined) input.min = f.min;
+          if (f.max !== undefined) input.max = f.max;
+          if (f.placeholder) input.placeholder = f.placeholder;
         }
-        empty.classList.add('hidden');
 
-        payments.forEach((p) => {
-          const li = document.createElement('li');
-          li.className = 'pay-item';
+        if (value !== undefined && value !== null && f.type !== 'check') {
+          if (f.type === 'check') input.checked = !!value;
+          else input.value = Array.isArray(value) ? value.join(', ') : String(value);
+        }
 
-          const top = document.createElement('div');
-          top.className = 'top';
-          top.innerHTML =
-            '<span class="num">' + (p.paymentNumber || p.id) + '</span>' +
-            statusBadge(p.status);
+        if (onChange && f.type !== 'check') {
+          input.addEventListener('input', () => onChange(input.value));
+          if (f.type === 'number') input.addEventListener('change', () => onChange(input.value));
+        }
 
-          const meta = document.createElement('div');
-          meta.className = 'meta';
-          meta.textContent =
-            (p.amount || '?') + ' ' + (p.currency || '') +
-            ' · ' + (p.method || '') +
-            (p.transactionReference ? ' · ref ' + p.transactionReference : '');
+        wrap.appendChild(label);
+        wrap.appendChild(input);
+        return wrap;
+      }
 
-          const actions = document.createElement('div');
-          actions.className = 'pay-actions';
+      function buildForm(fields, initial, onSubmit, submitLabel, busyLabel) {
+        const form = el('form', { class: 'card', novalidate: '' });
+        form.appendChild(el('h2', {}, submitLabel || 'Create'));
+        form.appendChild(el('p', { class: 'hint' }, 'Leave optional fields blank. UUID fields must be valid UUIDs.'));
 
-          const mkBtn = (label, cls, onClick) => {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.className = cls;
-            b.textContent = label;
-            b.addEventListener('click', onClick);
-            return b;
-          };
-
-          if (p.status === 'pending' || p.status === 'processing') {
-            actions.appendChild(
-              mkBtn('Simulate success', 'success', () => simulate(p.id, 'success')),
-            );
-            actions.appendChild(
-              mkBtn('Simulate failed', 'danger', () => simulate(p.id, 'failed')),
-            );
-            actions.appendChild(
-              mkBtn('Simulate cancelled', 'ghost', () => simulate(p.id, 'cancelled')),
-            );
-          }
-          actions.appendChild(
-            mkBtn('View detail', 'ghost', () => loadDetail(p.id, li)),
-          );
-
-          li.appendChild(top);
-          li.appendChild(meta);
-          li.appendChild(actions);
-          list.appendChild(li);
+        const grid = el('div', { class: 'form-grid' });
+        const state = {};
+        fields.forEach((f) => {
+          const initialValue = initial ? initial[f.name] : undefined;
+          const wrapper = buildField(f, initialValue, (val) => (state[f.name] = val));
+          grid.appendChild(wrapper);
+          state[f.name] = initialValue !== undefined && initialValue !== null ? initialValue : '';
         });
-      }
 
-      async function loadPayments() {
-        hideBanner();
-        const btn = document.getElementById('btn-list');
-        btn.disabled = true;
-        try {
-          const data = await apiFetch('/payments?provider=bakong&limit=20');
-          // findAll returns { items, meta } (or an array) depending on the
-          // service; normalize defensively.
-          const items = Array.isArray(data)
-            ? data
-            : data && Array.isArray(data.items)
-              ? data.items
-              : [];
-          renderPayments(items);
-        } catch (err) {
-          showBanner(err.message || 'Failed to load payments.', '');
-        } finally {
-          btn.disabled = false;
-        }
-      }
+        form.appendChild(grid);
+        const err = el('div', { class: 'msg hidden' });
+        form.appendChild(err);
 
-      async function loadDetail(id, li) {
-        try {
-          const p = await apiFetch('/payments/' + id);
-          let detail = li.querySelector('.detail');
-          if (!detail) {
-            detail = document.createElement('div');
-            detail.className = 'detail';
-            li.appendChild(detail);
-          }
-          detail.innerHTML =
-            '<div><span class="k">Status:</span> <span class="v">' + statusBadge(p.status) + '</span></div>' +
-            '<div><span class="k">Amount:</span> <span class="v">' + (p.amount || '?') + ' ' + (p.currency || '') + '</span></div>' +
-            '<div><span class="k">Transaction ref:</span> <span class="v">' + (p.transactionReference || '—') + '</span></div>' +
-            '<div><span class="k">Receipt:</span> <span class="v">' + (p.receiptNumber || '—') + '</span></div>' +
-            '<div><span class="k">Provider:</span> <span class="v">' + (p.provider || '—') + '</span></div>';
-        } catch (err) {
-          showBanner(err.message || 'Failed to load payment detail.', '');
-        }
-      }
-
-      async function simulate(paymentId, eventType) {
-        hideBanner();
-        try {
-          const data = await apiFetch(BAKONG_SIMULATE_URL, {
-            method: 'POST',
-            body: JSON.stringify({ paymentId, eventType }),
-          });
-          const outcome = data && data.outcome ? data.outcome : 'processed';
-          showBanner(
-            'Simulated ' + eventType + ' → ' + outcome +
-              (data && data.status ? ' (status: ' + data.status + ')' : '') +
-              (data && data.paymentNumber ? ' · ' + data.paymentNumber : ''),
-            'success',
-          );
-          await loadPayments();
-        } catch (err) {
-          showBanner(err.message || 'Simulation failed.', '');
-        }
-      }
-
-      let currentQrPaymentId = null;
-      let qrPollTimer = null;
-
-      function stopQrPolling() {
-        if (qrPollTimer) {
-          clearInterval(qrPollTimer);
-          qrPollTimer = null;
-        }
-      }
-
-      function setQrStatus(text, kind) {
-        const el = document.getElementById('qr-status');
-        el.textContent = text;
-        el.style.color = kind === 'success' ? '#05603a' : kind === 'error' ? '#b42318' : '#555';
-      }
-
-      function renderQrDetails(d) {
-        const el = document.getElementById('qr-details');
-        if (!d) {
-          el.innerHTML = '';
-          return;
-        }
-        el.innerHTML =
-          '<div><span class="k">Payment:</span> <span class="v">' + (d.paymentNumber || d.paymentId || '—') + '</span></div>' +
-          '<div><span class="k">Amount:</span> <span class="v">' + (d.amount || '?') + ' ' + (d.currency || '') + '</span></div>' +
-          '<div><span class="k">Reference:</span> <span class="v">' + (d.transactionId || d.transactionReference || '—') + '</span></div>' +
-          '<div><span class="k">Expires at:</span> <span class="v">' + (d.expiresAt ? new Date(d.expiresAt).toLocaleString() : '—') + '</span></div>' +
-          '<div><span class="k">MD5:</span> <span class="v" style="font-size:11px; word-break:break-all;">' + (d.md5 || '—') + '</span></div>';
-      }
-
-      async function generateQr(paymentId) {
-        hideBanner();
-        const btn = document.getElementById('btn-regenerate');
-        if (btn) btn.disabled = true;
-        try {
-          const data = await apiFetch(BAKONG_QR_URL, {
-            method: 'POST',
-            body: JSON.stringify({ paymentId }),
-          });
-          currentQrPaymentId = paymentId;
-          document.getElementById('qr-panel').classList.remove('hidden');
-          const img = document.getElementById('qr-image');
-          if (data && data.qrImage) {
-            img.src = data.qrImage;
-          } else {
-            img.removeAttribute('src');
-          }
-          renderQrDetails(data);
-          setQrStatus('QR ready. Scan with your banking app to pay.', 'success');
-          startQrPolling(paymentId);
-          await loadPayments();
-        } catch (err) {
-          setQrStatus(err.message || 'Failed to generate QR.', 'error');
-        } finally {
-          if (btn) btn.disabled = false;
-        }
-      }
-
-      function startQrPolling(paymentId) {
-        stopQrPolling();
-        qrPollTimer = setInterval(async () => {
-          try {
-            const p = await apiFetch('/payments/' + paymentId);
-            if (p && (p.status === 'succeeded' || p.status === 'failed' || p.status === 'cancelled')) {
-              stopQrPolling();
-              if (p.status === 'succeeded') {
-                setQrStatus('Payment succeeded. Thank you!', 'success');
-                document.getElementById('qr-image').style.opacity = '0.4';
-              } else {
-                setQrStatus('Payment ' + p.status + '. You can generate a new QR.', 'error');
-              }
-              await loadPayments();
+        const submit = el('button', { class: 'primary', type: 'submit' }, submitLabel || 'Create');
+        const reset = el('button', { class: '', type: 'button' }, 'Reset');
+        reset.addEventListener('click', () => {
+          err.classList.add('hidden');
+          form.reset();
+          fields.forEach((f) => {
+            const v = initial ? initial[f.name] : undefined;
+            const input = form.querySelector('#f-' + f.name);
+            if (f.type === 'check') {
+              if (input) input.checked = !!v;
+            } else if (input) {
+              input.value = v !== undefined && v !== null ? (Array.isArray(v) ? v.join(', ') : String(v)) : '';
             }
-          } catch (_) {
-            // keep polling
-          }
-        }, 3000);
-      }
-
-      async function createPayment() {
-        hideBanner();
-        const enrollmentId = document.getElementById('enrollment-id').value.trim();
-        const amount = document.getElementById('amount').value.trim();
-
-        if (!enrollmentId) {
-          showBanner('Please enter an Enrollment ID (UUID).', '');
-          return;
-        }
-        if (!amount) {
-          showBanner('Please enter an amount.', '');
-          return;
-        }
-
-        const btn = document.getElementById('btn-create');
-        btn.disabled = true;
-        try {
-          const data = await apiFetch(PAYMENTS_URL, {
-            method: 'POST',
-            body: JSON.stringify({
-              enrollmentId,
-              amount,
-              method: 'khqr',
-              provider: 'bakong',
-            }),
+            state[f.name] = v !== undefined && v !== null ? v : '';
           });
-          showBanner(
-            'Created payment ' + (data && data.paymentNumber ? data.paymentNumber : data && data.id ? data.id : '?') +
-              ' (status: ' + (data && data.status ? data.status : 'pending') + ').',
-            'success',
-          );
-          await loadPayments();
-          const paymentId = data && (data.id || data.paymentId);
-          if (paymentId) {
-            await generateQr(paymentId);
+        });
+        const actions = el('div', { class: 'toolbar' }, [submit, reset]);
+        form.appendChild(actions);
+
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          err.classList.add('hidden');
+          const payload = {};
+          let ok = true;
+          fields.forEach((f) => {
+            const raw = state[f.name];
+            if (f.type === 'check') {
+              payload[f.name] = !!raw;
+              return;
+            }
+            const value = raw === null || raw === undefined ? '' : String(raw).trim();
+            if (value === '') {
+              if (f.req) {
+                ok = false;
+                err.textContent = 'Missing required field: ' + (f.label || f.name);
+                err.classList.remove('hidden');
+              }
+              return;
+            }
+            if (f.type === 'number') {
+              const n = Number(value);
+              if (!isFinite(n)) {
+                ok = false;
+                err.textContent = 'Invalid number: ' + (f.label || f.name);
+                err.classList.remove('hidden');
+                return;
+              }
+              payload[f.name] = n;
+            } else if (f.type === 'date') {
+              payload[f.name] = value;
+            } else if (f.name === 'learningObjectives') {
+              payload[f.name] = value.split(',').map((s) => s.trim()).filter(Boolean);
+            } else if (f.name === 'features') {
+              try {
+                payload[f.name] = JSON.parse(value);
+              } catch (_) {
+                ok = false;
+                err.textContent = 'Features must be valid JSON.';
+                err.classList.remove('hidden');
+                return;
+              }
+            } else {
+              payload[f.name] = value;
+            }
+          });
+          if (!ok) return;
+          submit.disabled = true;
+          submit.textContent = busyLabel || 'Saving…';
+          try {
+            await onSubmit(payload);
+            form.remove();
+          } catch (err2) {
+            err.textContent = err2.message || String(err2);
+            err.classList.remove('hidden');
+            submit.disabled = false;
+            submit.textContent = submitLabel || 'Create';
           }
-        } catch (err) {
-          showBanner(err.message || 'Failed to create payment.', '');
-        } finally {
-          btn.disabled = false;
-        }
+        });
+
+        return form;
       }
 
-      async function loginWithPassword(event) {
-        if (event) event.preventDefault();
-        const email = document.getElementById('login-email').value.trim();
-        const password = document.getElementById('login-password').value;
-        const msg = document.getElementById('login-msg');
-        const btn = document.getElementById('btn-login');
+      // ---------------------------------------------------------------------
+      // Module rendering
+      // ---------------------------------------------------------------------
+      function keyOf(rec) {
+        return rec && rec.id ? rec.id : '';
+      }
 
-        msg.classList.add('hidden');
-        if (!email || !password) {
-          msg.textContent = 'Please enter your email and password.';
-          msg.classList.remove('hidden');
+      function renderModule(name) {
+        currentModule = name;
+        const mod = MODULES[name];
+        const panel = document.getElementById('panel');
+        panel.innerHTML = '';
+
+        panel.appendChild(
+          el('div', { class: 'card' },
+            el('h2', {}, mod.label),
+            el('p', { class: 'hint' }, mod.description || ''),
+          ),
+        );
+
+        if (mod.list && mod.list.custom) {
+          panel.appendChild(renderCustomModule(name));
           return;
         }
 
-        btn.disabled = true;
+        // List / filter bar
+        const listCard = el('div', { class: 'card' });
+        const toolbar = el('div', { class: 'toolbar' });
+        const searchInput = el('input', { placeholder: 'Search…', id: 'q-search' });
+        const pageInput = el('input', { type: 'number', min: 1, value: String(currentPage), id: 'q-page', style: 'width:80px' });
+        const limitInput = el('input', { type: 'number', min: 1, max: 100, value: String(currentLimit), id: 'q-limit', style: 'width:80px' });
+        const reloadBtn = el('button', { class: 'primary', id: 'btn-reload' }, 'Reload');
+        const newBtn = el('button', { id: 'btn-new' }, '＋ New ' + mod.label);
+
+        toolbar.appendChild(searchInput);
+        toolbar.appendChild(pageInput);
+        toolbar.appendChild(limitInput);
+        toolbar.appendChild(reloadBtn);
+        toolbar.appendChild(newBtn);
+        listCard.appendChild(toolbar);
+
+        const tableWrap = el('div', {});
+        listCard.appendChild(tableWrap);
+        panel.appendChild(listCard);
+
+        let searchTimer = null;
+        searchInput.addEventListener('input', () => {
+          clearTimeout(searchTimer);
+          searchTimer = setTimeout(() => {
+            searchTerm = searchInput.value.trim();
+            currentPage = 1;
+            loadTable();
+          }, 300);
+        });
+        pageInput.addEventListener('change', () => {
+          currentPage = Math.max(1, Number(pageInput.value) || 1);
+          loadTable();
+        });
+        limitInput.addEventListener('change', () => {
+          currentLimit = Math.min(100, Math.max(1, Number(limitInput.value) || 20));
+          loadTable();
+        });
+        reloadBtn.addEventListener('click', () => loadTable());
+        newBtn.addEventListener('click', () => showCreateForm(mod));
+
+        loadTable();
+
+        function loadTable() {
+          clearBanner();
+          const params = new URLSearchParams();
+          params.set('page', String(currentPage));
+          params.set('limit', String(currentLimit));
+          if (searchTerm) params.set('search', searchTerm);
+          Object.entries(queryParams).forEach(([k, v]) => { if (v !== '' && v !== undefined && v !== null) params.set(k, v); });
+
+          reloadBtn.disabled = true;
+          tableWrap.innerHTML = el('div', { class: 'hint' }, 'Loading…');
+          apiFetch(mod.list.path + '?' + params.toString())
+            .then((data) => {
+              const { items, meta } = unwrapList(data);
+              renderTable(name, items, meta, tableWrap);
+            })
+            .catch((err) => {
+              tableWrap.innerHTML = '';
+              tableWrap.appendChild(el('div', { class: 'msg' }, err.message));
+            })
+            .finally(() => {
+              reloadBtn.disabled = false;
+            });
+        }
+      }
+
+      function renderTable(moduleName, items, meta, container) {
+        container.innerHTML = '';
+        if (!items || items.length === 0) {
+          container.appendChild(el('div', { class: 'hint' }, 'No records found.'));
+          return;
+        }
+
+        const mod = MODULES[moduleName];
+        const columns = pickColumns(moduleName, items[0]);
+
+        const table = el('table');
+        const thead = el('thead');
+        const trHead = el('tr');
+        columns.forEach((c) => trHead.appendChild(el('th', {}, c.label)));
+        trHead.appendChild(el('th', {}, 'Actions'));
+        thead.appendChild(trHead);
+        table.appendChild(thead);
+
+        const tbody = el('tbody');
+        items.forEach((rec) => {
+          const tr = el('tr');
+          columns.forEach((c) => {
+            let v = rec[c.path];
+            if (c.path === 'id') v = rec.id;
+            tr.appendChild(el('td', {}, formatValue(v)));
+          });
+          const actions = el('div', { class: 'actions' });
+          actions.appendChild(el('button', { class: 'act', title: 'View / edit', onclick: () => showEditForm(mod, rec) }, 'Edit'));
+          const extra = mod.actions || {};
+          Object.keys(extra).forEach((label) => {
+            if (label === 'Delete' || label === 'Deactivate' || label === 'Deactivate/Update' || label === 'Delete schedule' || label === 'Remove trainer' || label === 'Remove role from user') {
+              actions.appendChild(el('button', { class: 'act danger', title: label, onclick: () => runAction(mod, rec, label) }, label));
+            } else {
+              actions.appendChild(el('button', { class: 'act', title: label, onclick: () => runAction(mod, rec, label) }, label));
+            }
+          });
+          if (mod.actions && mod.actions.Delete) {
+            actions.appendChild(el('button', { class: 'act danger', title: 'Delete', onclick: () => runAction(mod, rec, 'Delete') }, 'Delete'));
+          }
+          tr.appendChild(actions);
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        container.appendChild(table);
+
+        if (meta && meta.pagination) {
+          const p = meta.pagination;
+          const pager = el('div', { class: 'toolbar', style: 'margin-top:12px;' },
+            el('span', { class: 'hint', style: 'margin:0;' },
+              'Page ' + (p.page ?? currentPage) + ' of ' + (p.totalPages ?? '?') +
+              ' · ' + (p.total ?? items.length) + ' records'
+            ),
+            el('button', { class: 'act', onclick: () => goPage(moduleName, (p.page ?? currentPage) - 1) }, 'Prev'),
+            el('button', { class: 'act', onclick: () => goPage(moduleName, (p.page ?? currentPage) + 1) }, 'Next'),
+          );
+          container.appendChild(pager);
+        } else {
+          container.appendChild(el('div', { class: 'meta' }, items.length + ' record(s)'));
+        }
+      }
+
+      function pickColumns(moduleName, sample) {
+        const preferred = {
+          users: ['id', 'firstName', 'lastName', 'email', 'phone', 'status', 'createdAt'],
+          roles: ['id', 'name', 'code', 'description', 'isActive', 'createdAt'],
+          permissions: ['id', 'module', 'code', 'description'],
+          students: ['id', 'code', 'firstName', 'lastName', 'email', 'phone', 'status', 'dateOfBirth'],
+          trainers: ['id', 'code', 'firstName', 'lastName', 'email', 'specialization', 'status'],
+          courseCategories: ['id', 'name', 'code', 'isActive'],
+          courses: ['id', 'courseCode', 'title', 'level', 'status', 'price', 'currency', 'durationHours'],
+          batches: ['id', 'batchCode', 'name', 'courseId', 'capacity', 'startDate', 'endDate', 'status'],
+          enrollments: ['id', 'enrollmentNumber', 'studentId', 'batchId', 'status', 'finalPrice'],
+          invoices: ['id', 'invoiceNumber', 'status', 'totalAmount', 'dueDate', 'issuedAt'],
+          payments: ['id', 'paymentNumber', 'amount', 'currency', 'method', 'provider', 'status', 'transactionReference'],
+          membershipPlans: ['id', 'code', 'name', 'durationType', 'price', 'currency', 'isActive'],
+          memberships: ['id', 'membershipNumber', 'studentId', 'planId', 'status', 'startDate', 'endDate'],
+          subscriptionPlans: ['id', 'code', 'name', 'billingInterval', 'price', 'currency', 'isActive'],
+          subscriptions: ['id', 'subscriptionNumber', 'studentId', 'planId', 'status', 'startDate'],
+          auditLogs: ['id', 'action', 'entityType', 'entityId', 'actorUserId', 'createdAt'],
+        };
+        const cols = (preferred[moduleName] || Object.keys(sample)).map((k) => {
+          if (k === 'id') return { path: 'id', label: 'ID' };
+          return { path: k, label: k };
+        });
+        // Always include ID and trim to at most 10 columns for usability.
+        const withId = cols.some((c) => c.path === 'id') ? cols : [{ path: 'id', label: 'ID' }, ...cols];
+        return withId.slice(0, 12);
+      }
+
+      function goPage(moduleName, page) {
+        if (page < 1) return;
+        currentPage = page;
+        renderModule(moduleName);
+      }
+
+      // ---------------------------------------------------------------------
+      // Create / edit forms
+      // ---------------------------------------------------------------------
+      function showCreateForm(mod) {
+        clearBanner();
+        const panel = document.getElementById('panel');
+        const host = el('div', {});
+        panel.appendChild(host);
+
+        const fields = mod.fields || [];
+        const form = buildForm(
+          fields,
+          null,
+          async (payload) => {
+            const data = await apiFetch(mod.list.path, { method: 'POST', body: JSON.stringify(payload) });
+            showBanner('Created: ' + JSON.stringify(data, null, 2).slice(0, 2000), 'ok');
+            host.remove();
+            renderModule(currentModule);
+          },
+          'Create ' + mod.label,
+          'Saving…',
+        );
+        host.appendChild(form);
+        host.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      function showEditForm(mod, rec) {
+        clearBanner();
+        const panel = document.getElementById('panel');
+        const host = el('div', {});
+        panel.appendChild(host);
+
+        const detail = el('div', { class: 'card' },
+          el('h2', {}, 'Edit ' + mod.label + ' — ' + (rec.id || '')),
+          el('p', { class: 'hint' }, 'Update only the fields you want to change (omitted fields keep their current value).'),
+        );
+
+        let fields = mod.editFields || mod.fields || [];
+        const form = buildForm(
+          fields,
+          pickEditable(rec, fields),
+          async (payload) => {
+            const data = await apiFetch(mod.list.path + '/' + rec.id, { method: 'PATCH', body: JSON.stringify(payload) });
+            showBanner('Updated: ' + JSON.stringify(data, null, 2).slice(0, 2000), 'ok');
+            host.remove();
+            renderModule(currentModule);
+          },
+          'Save changes',
+          'Saving…',
+        );
+        host.appendChild(form);
+        host.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      function pickEditable(rec, fields) {
+        const out = {};
+        fields.forEach((f) => {
+          let v = rec[f.name];
+          if (f.name === 'learningObjectives' && Array.isArray(v)) v = v.join(', ');
+          if (f.name === 'features' && Array.isArray(v)) v = JSON.stringify(v);
+          if (f.name === 'isActive' || f.name === 'isPublic') v = v === true || v === 'true' || v === 1;
+          out[f.name] = v !== undefined ? v : '';
+        });
+        return out;
+      }
+
+      async function runAction(mod, rec, label) {
+        const action = (mod.actions || {})[label];
+        if (!action) return;
+        const fields = action.fields || [];
+        const needsValues = fields.length > 0;
+
+        const run = async (values) => {
+          const payload = action.body ? action.body({ ...rec, ...values }) : {};
+          await apiFetch(action.path(rec), { method: action.method, body: JSON.stringify(payload) });
+          showBanner(label + ' succeeded.', 'ok');
+          renderModule(currentModule);
+        };
+
+        if (!needsValues) {
+          if (action.confirm && !confirm(action.confirm)) return;
+          await run({});
+          return;
+        }
+
+        const host = el('div', { class: 'card' });
+        host.appendChild(el('h2', {}, label + ' — ' + (rec.id || '')));
+        const form = buildForm(
+          fields,
+          null,
+          async (payload) => {
+            await run(payload);
+            host.remove();
+          },
+          'Execute',
+          'Working…',
+        );
+        host.appendChild(form);
+        panelHost().appendChild(host);
+        host.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      function panelHost() {
+        return document.getElementById('panel');
+      }
+
+      // ---------------------------------------------------------------------
+      // Custom modules (permissions, receipts, refunds, audit logs)
+      // ---------------------------------------------------------------------
+      function renderCustomModule(name) {
+        const panel = document.getElementById('panel');
+        const mod = MODULES[name];
+
+        if (name === 'permissions') {
+          const host = el('div', {});
+          panel.appendChild(host);
+          host.appendChild(el('div', { class: 'card' },
+            el('h2', {}, 'Permissions'),
+            el('p', { class: 'hint' }, 'List all permissions, then assign/remove them on a role. Permission IDs are UUIDs.'),
+          ));
+
+          const load = async () => {
+            const data = await apiFetch('/permissions/modules');
+            host.appendChild(el('div', { class: 'card' },
+              el('h3', {}, 'Modules'),
+              el('pre', { class: 'detail' }, JSON.stringify(data, null, 2)),
+            ));
+            const perms = await apiFetch('/permissions');
+            host.appendChild(el('div', { class: 'card' },
+              el('h3', {}, 'Permissions (' + (perms ? perms.length : 0) + ')'),
+              el('pre', { class: 'detail' }, JSON.stringify(perms, null, 2)),
+            ));
+          };
+          const btn = el('button', { class: 'primary', onclick: load }, 'Load permissions');
+          host.appendChild(el('div', { class: 'toolbar' }, [btn]));
+          load();
+          return;
+        }
+
+        if (name === 'receipts') {
+          const host = el('div', {});
+          panel.appendChild(host);
+          host.appendChild(el('div', { class: 'card' },
+            el('h2', {}, 'Receipts'),
+            el('p', { class: 'hint' },
+              'Look up a receipt by payment ID (GET /receipts/payment/:paymentId) or by receipt ID (GET /receipts/:id). ' +
+              'Receipt PDFs are streamed from the API; this console shows JSON metadata only.'
+            ),
+          ));
+          const form = buildForm(
+            [
+              { name: 'paymentId', label: 'Payment ID (UUID)', req: true },
+              { name: 'receiptId', label: 'Receipt ID (UUID)', req: false },
+            ],
+            null,
+            async (payload) => {
+              const path = payload.paymentId
+                ? '/receipts/payment/' + payload.paymentId
+                : '/receipts/' + payload.receiptId;
+              const data = await apiFetch(path);
+              host.appendChild(el('div', { class: 'card' }, el('h3', {}, 'Result'), el('pre', { class: 'detail' }, JSON.stringify(data, null, 2))));
+            },
+            'Look up receipt',
+            'Loading…',
+          );
+          host.appendChild(form);
+          return;
+        }
+
+        if (name === 'refunds') {
+          const host = el('div', {});
+          panel.appendChild(host);
+          host.appendChild(el('div', { class: 'card' },
+            el('h2', {}, 'Refunds'),
+            el('p', { class: 'hint' },
+              'There is no generic refund list endpoint, so this panel runs refund lifecycle actions by refund ID. ' +
+              'Request a refund from the Payments module first.'
+            ),
+          ));
+          const endpoints = (mod.custom && mod.custom.endpoints) || [];
+          endpoints.forEach((ep) => {
+            const form = buildForm(
+              ep.fields,
+              null,
+              async (payload) => {
+                const data = await apiFetch(ep.path({ ...payload }), { method: ep.method, body: JSON.stringify(ep.body(payload)) });
+                host.appendChild(el('div', { class: 'card' }, el('h3', {}, ep.label), el('pre', { class: 'detail' }, JSON.stringify(data, null, 2))));
+              },
+              ep.label,
+              'Working…',
+            );
+            host.appendChild(el('div', { class: 'card' }, el('h3', {}, ep.label), form));
+          });
+          return;
+        }
+
+        if (name === 'payway') {
+          renderPaywayPanel(panel);
+          return;
+        }
+
+        if (name === 'bakong') {
+          renderBakongPanel(panel);
+          return;
+        }
+
+        if (name === 'auditLogs') {
+          const host = el('div', {});
+          panel.appendChild(host);
+          host.appendChild(el('div', { class: 'card' },
+            el('h2', {}, 'Audit logs'),
+            el('p', { class: 'hint' }, 'Read-only. Filter by actor, entity, action, and date range.'),
+          ));
+          const form = buildForm(
+            [
+              { name: 'actorUserId', label: 'Actor user ID (UUID)' },
+              { name: 'action', label: 'Action (e.g. user.create)' },
+              { name: 'entityType', label: 'Entity type' },
+              { name: 'entityId', label: 'Entity ID (UUID)' },
+              { name: 'startDate', label: 'From date', type: 'date' },
+              { name: 'endDate', label: 'To date', type: 'date' },
+            ],
+            null,
+            async (payload) => {
+              const params = new URLSearchParams();
+              params.set('page', '1');
+              params.set('limit', '50');
+              Object.entries(payload).forEach(([k, v]) => { if (v) params.set(k, v); });
+              const data = await apiFetch('/audit-logs?' + params.toString());
+              host.appendChild(el('div', { class: 'card' }, el('h3', {}, 'Result'), el('pre', { class: 'detail' }, JSON.stringify(data, null, 2))));
+            },
+            'Query audit logs',
+            'Querying…',
+          );
+          host.appendChild(form);
+          return;
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // ABA PayWay test panel
+      // ---------------------------------------------------------------------
+      function renderPaywayPanel(panel) {
+        const host = el('div', {});
+        panel.appendChild(host);
+
+        let currentPayment = null;
+        let pollTimer = null;
+        let selectedInvoice = null;
+        let payableInvoices = [];
+
+        const stopPolling = () => {
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+        };
+
+        // --- Invoice picker -------------------------------------------------
+        const invoiceCard = el('div', { class: 'card' });
+        invoiceCard.appendChild(el('h2', {}, '1. Pick an invoice'));
+        invoiceCard.appendChild(el('p', { class: 'hint' },
+          'PayWay payments are created against an invoice. Only invoices with an outstanding balance can be paid. ' +
+          'The amount is validated against the invoice balance by the server.'
+        ));
+        const invoiceSelect = el('select', { id: 'pw-invoice', style: 'min-width:420px;' });
+        invoiceSelect.appendChild(el('option', { value: '' }, 'Loading invoices…'));
+        const invoiceInfo = el('div', { class: 'meta' }, '');
+        const reloadInvoicesBtn = el('button', { class: 'act', type: 'button' }, 'Reload invoices');
+        invoiceCard.appendChild(el('div', { class: 'toolbar' }, [invoiceSelect, reloadInvoicesBtn]));
+        invoiceCard.appendChild(invoiceInfo);
+        host.appendChild(invoiceCard);
+
+        // --- Checkout form --------------------------------------------------
+        const formCard = el('div', { class: 'card' });
+        formCard.appendChild(el('h2', {}, '2. Initiate PayWay checkout'));
+        formCard.appendChild(el('p', { class: 'hint' },
+          'Calls POST /payments/payway/initiate. The server creates a pending payment and asks PayWay for a KHQR. ' +
+          'Scan the QR with ABA Mobile (sandbox) or open the deeplink.'
+        ));
+
+        const grid = el('div', { class: 'form-grid' });
+        const state = {
+          amount: '10.00',
+          paymentOption: 'abapay_khqr',
+          firstname: 'Test',
+          lastname: 'Student',
+          email: 'test.student@example.com',
+          phone: '012345678',
+          returnUrl: 'http://localhost:3000/payment/success',
+          cancelUrl: 'http://localhost:3000/payment/cancel',
+          idempotencyKey: '',
+        };
+
+        const fields = [
+          { name: 'amount', label: 'Amount (e.g. 10.00)', req: true },
+          { name: 'paymentOption', label: 'Payment option', type: 'select', options: ['abapay_khqr', 'abapay_khqr_deeplink', 'abapay', 'cards'] },
+          { name: 'firstname', label: 'First name' },
+          { name: 'lastname', label: 'Last name' },
+          { name: 'email', label: 'Email', type: 'email' },
+          { name: 'phone', label: 'Phone' },
+          { name: 'returnUrl', label: 'Return URL' },
+          { name: 'cancelUrl', label: 'Cancel URL' },
+          { name: 'idempotencyKey', label: 'Idempotency key (optional)', hint: 'Reuse the same key to replay the same checkout.' },
+        ];
+        fields.forEach((f) => {
+          const wrapper = buildField(f, state[f.name], (val) => { state[f.name] = val; });
+          grid.appendChild(wrapper);
+        });
+        formCard.appendChild(grid);
+
+        const formErr = el('div', { class: 'msg hidden' });
+        formCard.appendChild(formErr);
+
+        const initiateBtn = el('button', { class: 'primary', type: 'button' }, 'Initiate PayWay checkout');
+        const resetBtn = el('button', { type: 'button' }, 'Reset');
+        resetBtn.addEventListener('click', () => {
+          Object.assign(state, {
+            amount: '10.00',
+            paymentOption: 'abapay_khqr',
+            firstname: 'Test',
+            lastname: 'Student',
+            email: 'test.student@example.com',
+            phone: '012345678',
+            returnUrl: 'http://localhost:3000/payment/success',
+            cancelUrl: 'http://localhost:3000/payment/cancel',
+            idempotencyKey: '',
+          });
+          fields.forEach((f) => {
+            const input = formCard.querySelector('#f-' + f.name);
+            if (input) input.value = state[f.name];
+          });
+        });
+        formCard.appendChild(el('div', { class: 'toolbar' }, [initiateBtn, resetBtn]));
+        host.appendChild(formCard);
+
+        // --- Result panel ---------------------------------------------------
+        const resultCard = el('div', { class: 'card hidden' });
+        resultCard.appendChild(el('h2', {}, '3. Payment result'));
+        const resultBody = el('div', {});
+        resultCard.appendChild(resultBody);
+        host.appendChild(resultCard);
+
+        const showResult = (data) => {
+          resultBody.innerHTML = '';
+          if (!data) return;
+          resultCard.classList.remove('hidden');
+
+          const summary = el('div', { class: 'detail' });
+          const rows = [
+            ['paymentId', data.paymentId],
+            ['paymentNumber', data.paymentNumber],
+            ['transactionReference', data.transactionReference],
+            ['status', data.status],
+            ['alreadyInitiated', data.alreadyInitiated],
+          ];
+          rows.forEach(([k, v]) => {
+            if (v === undefined || v === null) return;
+            const line = el('div', {});
+            line.appendChild(el('span', { class: 'k' }, k + ': '));
+            line.appendChild(document.createTextNode(String(v)));
+            summary.appendChild(line);
+          });
+          resultBody.appendChild(summary);
+
+          if (data.qrImage) {
+            const qrWrap = el('div', { style: 'margin-top:14px;' });
+            qrWrap.appendChild(el('h3', {}, 'KHQR'));
+            qrWrap.appendChild(el('img', {
+              src: data.qrImage,
+              alt: 'PayWay KHQR',
+              style: 'width:260px;height:260px;border:1px solid var(--border);border-radius:10px;background:#fff;padding:8px;',
+            }));
+            resultBody.appendChild(qrWrap);
+          }
+
+          if (data.qrString) {
+            resultBody.appendChild(el('h3', {}, 'qrString'));
+            resultBody.appendChild(el('pre', { class: 'detail', style: 'white-space:pre-wrap;word-break:break-all;' }, data.qrString));
+          }
+
+          const deeplink = data.abapayDeeplink || data.checkoutUrl;
+          if (deeplink) {
+            resultBody.appendChild(el('h3', {}, 'Deeplink / checkout URL'));
+            const link = el('a', { href: deeplink, target: '_blank', rel: 'noopener' }, deeplink);
+            resultBody.appendChild(el('div', { class: 'detail' }, link));
+          }
+
+          resultBody.appendChild(el('h3', {}, 'Raw response'));
+          resultBody.appendChild(el('pre', { class: 'detail' }, JSON.stringify(data, null, 2)));
+        };
+
+        const showAction = (label, data) => {
+          const box = el('div', { class: 'card' });
+          box.appendChild(el('h3', {}, label));
+          box.appendChild(el('pre', { class: 'detail' }, JSON.stringify(data, null, 2)));
+          resultBody.appendChild(box);
+        };
+
+        // --- Actions --------------------------------------------------------
+        const actionsCard = el('div', { class: 'card hidden' });
+        actionsCard.appendChild(el('h2', {}, '4. Check / verify / simulate'));
+        actionsCard.appendChild(el('p', { class: 'hint' },
+          'Check status reads the local payment. Verify asks PayWay for the transaction state and updates the payment. ' +
+          'Simulate callback signs a PayWay-shaped callback with the server-side merchant key and runs the real callback handler.'
+        ));
+        const statusBtn = el('button', { class: 'act', type: 'button' }, 'Check status');
+        const verifyBtn = el('button', { class: 'act', type: 'button' }, 'Verify with PayWay');
+        const simulateBtn = el('button', { class: 'act', type: 'button' }, 'Simulate callback');
+        actionsCard.appendChild(el('div', { class: 'toolbar' }, [statusBtn, verifyBtn, simulateBtn]));
+        host.appendChild(actionsCard);
+
+        const requirePayment = () => {
+          if (!currentPayment || !currentPayment.paymentId) {
+            showBanner('Initiate a checkout first.', 'info');
+            return false;
+          }
+          return true;
+        };
+
+        statusBtn.addEventListener('click', async () => {
+          if (!requirePayment()) return;
+          try {
+            const data = await apiFetch('/payments/payway/' + currentPayment.paymentId + '/status');
+            showAction('Status', data);
+            if (data && data.status) currentPayment.status = data.status;
+          } catch (err) {
+            showBanner(err.message || String(err));
+          }
+        });
+
+        verifyBtn.addEventListener('click', async () => {
+          if (!requirePayment()) return;
+          try {
+            const data = await apiFetch('/payments/payway/' + currentPayment.paymentId + '/verify', { method: 'POST', body: '{}' });
+            showAction('Verify', data);
+            if (data && data.status) currentPayment.status = data.status;
+            if (data && data.outcome) showBanner('Verify outcome: ' + data.outcome, data.outcome === 'confirmed' ? 'ok' : 'info');
+          } catch (err) {
+            showBanner(err.message || String(err));
+          }
+        });
+
+        simulateBtn.addEventListener('click', async () => {
+          if (!requirePayment()) return;
+          try {
+            const data = await apiFetch('/payments/payway/simulate-callback', {
+              method: 'POST',
+              body: JSON.stringify({ paymentId: currentPayment.paymentId }),
+            });
+            showAction('Simulate callback', data);
+            if (data && data.outcome) showBanner('Callback outcome: ' + data.outcome, data.outcome === 'confirmed' ? 'ok' : 'info');
+          } catch (err) {
+            showBanner(err.message || String(err));
+          }
+        });
+
+        // --- Polling --------------------------------------------------------
+        const startPolling = () => {
+          stopPolling();
+          pollTimer = setInterval(async () => {
+            if (!currentPayment || !currentPayment.paymentId) return;
+            try {
+              const data = await apiFetch('/payments/payway/' + currentPayment.paymentId + '/status');
+              if (data && data.status) {
+                currentPayment.status = data.status;
+                if (['succeeded', 'failed', 'cancelled'].includes(String(data.status).toLowerCase())) {
+                  stopPolling();
+                  showBanner('Payment is now ' + data.status + '.', data.status === 'succeeded' ? 'ok' : '');
+                }
+              }
+            } catch (_) {
+              // ignore transient polling errors
+            }
+          }, 3000);
+        };
+
+        // --- Invoice loading ------------------------------------------------
+        const loadInvoices = async () => {
+          invoiceSelect.innerHTML = '';
+          invoiceSelect.appendChild(el('option', { value: '' }, 'Loading invoices…'));
+          selectedInvoice = null;
+          payableInvoices = [];
+          try {
+            const data = await apiFetch('/invoices?limit=50');
+            const { items } = unwrapList(data);
+            const payable = items.filter((inv) => {
+              const status = String(inv.status || '').toLowerCase();
+              const outstanding = Number(inv.outstandingAmount || 0);
+              // Enrollment invoices need enrollmentId on the initiate call; invoices
+              // without one are membership/subscription invoices and are not part of
+              // this test flow.
+              return outstanding > 0 && ['issued', 'partially_paid'].includes(status) && !!inv.enrollmentId;
+            });
+            payableInvoices = payable;
+            invoiceSelect.innerHTML = '';
+            if (payable.length === 0) {
+              invoiceSelect.appendChild(el('option', { value: '' }, 'No payable enrollment invoices found'));
+              invoiceInfo.textContent = 'Create an invoice for a confirmed enrollment first (Invoices tab).';
+              return;
+            }
+            invoiceSelect.appendChild(el('option', { value: '' }, '— select an invoice —'));
+            payable.forEach((inv) => {
+              const label = (inv.invoiceNumber || inv.id) + ' · outstanding ' + inv.outstandingAmount + ' ' + (inv.currency || '');
+              invoiceSelect.appendChild(el('option', { value: inv.id }, label));
+            });
+            invoiceInfo.textContent = payable.length + ' payable enrollment invoice(s).';
+          } catch (err) {
+            invoiceSelect.innerHTML = '';
+            invoiceSelect.appendChild(el('option', { value: '' }, 'Failed to load invoices'));
+            invoiceInfo.textContent = err.message || String(err);
+          }
+        };
+
+        invoiceSelect.addEventListener('change', () => {
+          const id = invoiceSelect.value;
+          selectedInvoice = payableInvoices.find((inv) => inv.id === id) || null;
+          if (!id || !selectedInvoice) return;
+          const outstanding = Number(selectedInvoice.outstandingAmount || 0);
+          const amount = outstanding >= 10 ? '10.00' : outstanding.toFixed(2);
+          state.amount = amount;
+          const amountInput = formCard.querySelector('#f-amount');
+          if (amountInput) amountInput.value = amount;
+        });
+
+        reloadInvoicesBtn.addEventListener('click', loadInvoices);
+
+        // --- Initiate -------------------------------------------------------
+        initiateBtn.addEventListener('click', async () => {
+          formErr.classList.add('hidden');
+          const invoiceId = invoiceSelect.value;
+          if (!invoiceId) {
+            formErr.textContent = 'Select an invoice first.';
+            formErr.classList.remove('hidden');
+            return;
+          }
+          const amount = String(state.amount || '').trim();
+          if (!/^\d{1,10}(\.\d{1,2})?$/.test(amount)) {
+            formErr.textContent = 'Amount must look like 10 or 10.00.';
+            formErr.classList.remove('hidden');
+            return;
+          }
+          const payload = {
+            invoiceId,
+            enrollmentId: selectedInvoice && selectedInvoice.enrollmentId ? selectedInvoice.enrollmentId : undefined,
+            amount,
+            method: 'khqr',
+            paymentOption: state.paymentOption || 'abapay_khqr',
+            firstname: state.firstname || undefined,
+            lastname: state.lastname || undefined,
+            email: state.email || undefined,
+            phone: state.phone || undefined,
+            returnUrl: state.returnUrl || undefined,
+            cancelUrl: state.cancelUrl || undefined,
+            idempotencyKey: state.idempotencyKey || undefined,
+          };
+          initiateBtn.disabled = true;
+          initiateBtn.textContent = 'Initiating…';
+          try {
+            const data = await apiFetch('/payments/payway/initiate', {
+              method: 'POST',
+              body: JSON.stringify(payload),
+            });
+            currentPayment = data;
+            showResult(data);
+            actionsCard.classList.remove('hidden');
+            showBanner('Checkout initiated: ' + (data.paymentNumber || data.paymentId), 'ok');
+            if (String(data.status || '').toLowerCase() === 'pending') startPolling();
+          } catch (err) {
+            formErr.textContent = err.message || String(err);
+            formErr.classList.remove('hidden');
+          } finally {
+            initiateBtn.disabled = false;
+            initiateBtn.textContent = 'Initiate PayWay checkout';
+          }
+        });
+
+        loadInvoices();
+      }
+
+      // ---------------------------------------------------------------------
+      // Bakong KHQR test panel
+      // ---------------------------------------------------------------------
+      function renderBakongPanel(panel) {
+        const host = el('div', {});
+        panel.appendChild(host);
+
+        let currentPayment = null;
+        let currentQr = null;
+        let pollTimer = null;
+        let selectedInvoice = null;
+        let payableInvoices = [];
+
+        const stopPolling = () => {
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+        };
+
+        // --- Invoice picker -------------------------------------------------
+        const invoiceCard = el('div', { class: 'card' });
+        invoiceCard.appendChild(el('h2', {}, '1. Pick an invoice'));
+        invoiceCard.appendChild(el('p', { class: 'hint' },
+          'Bakong payments are created against an invoice. Only invoices with an outstanding balance can be paid. ' +
+          'The server validates the amount against the invoice balance and the enrollment currency.'
+        ));
+        const invoiceSelect = el('select', { id: 'bk-invoice', style: 'min-width:420px;' });
+        invoiceSelect.appendChild(el('option', { value: '' }, 'Loading invoices…'));
+        const invoiceInfo = el('div', { class: 'meta' }, '');
+        const reloadInvoicesBtn = el('button', { class: 'act', type: 'button' }, 'Reload invoices');
+        invoiceCard.appendChild(el('div', { class: 'toolbar' }, [invoiceSelect, reloadInvoicesBtn]));
+        invoiceCard.appendChild(invoiceInfo);
+        host.appendChild(invoiceCard);
+
+        // --- Create payment + generate KHQR form ----------------------------
+        const formCard = el('div', { class: 'card' });
+        formCard.appendChild(el('h2', {}, '2. Create Bakong payment & generate KHQR'));
+        formCard.appendChild(el('p', { class: 'hint' },
+          'Calls POST /payments (method khqr, provider bakong) then POST /payments/bakong/qr. ' +
+          'The server builds a real EMVCo KHQR payload with the official bakong-khqr SDK and returns a QR image, ' +
+          'the qrString, its MD5 and an expiry timestamp. Scan the QR with ABA Mobile to pay.'
+        ));
+
+        const grid = el('div', { class: 'form-grid' });
+        const state = {
+          amount: '10.00',
+          idempotencyKey: '',
+        };
+
+        const fields = [
+          { name: 'amount', label: 'Amount (e.g. 10.00)', req: true },
+          { name: 'idempotencyKey', label: 'Idempotency key (optional)', hint: 'Reuse the same key to replay the same payment.' },
+        ];
+        fields.forEach((f) => {
+          const wrapper = buildField(f, state[f.name], (val) => { state[f.name] = val; });
+          grid.appendChild(wrapper);
+        });
+        formCard.appendChild(grid);
+
+        const formErr = el('div', { class: 'msg hidden' });
+        formCard.appendChild(formErr);
+
+        const generateBtn = el('button', { class: 'primary', type: 'button' }, 'Create payment & generate KHQR');
+        const resetBtn = el('button', { type: 'button' }, 'Reset');
+        resetBtn.addEventListener('click', () => {
+          Object.assign(state, { amount: '10.00', idempotencyKey: '' });
+          fields.forEach((f) => {
+            const input = formCard.querySelector('#f-' + f.name);
+            if (input) input.value = state[f.name];
+          });
+        });
+        formCard.appendChild(el('div', { class: 'toolbar' }, [generateBtn, resetBtn]));
+        host.appendChild(formCard);
+
+        // --- QR result panel ------------------------------------------------
+        const resultCard = el('div', { class: 'card hidden' });
+        resultCard.appendChild(el('h2', {}, '3. KHQR code'));
+        const resultBody = el('div', {});
+        resultCard.appendChild(resultBody);
+        host.appendChild(resultCard);
+
+        const showResult = (payment, qr) => {
+          resultBody.innerHTML = '';
+          if (!payment && !qr) return;
+          resultCard.classList.remove('hidden');
+
+          const summary = el('div', { class: 'detail' });
+          const rows = [
+            ['paymentId', (qr && qr.paymentId) || (payment && payment.id)],
+            ['paymentNumber', (qr && qr.paymentNumber) || (payment && payment.paymentNumber)],
+            ['transactionId', qr && qr.transactionId],
+            ['md5', qr && qr.md5],
+            ['amount', qr && qr.amount],
+            ['currency', qr && qr.currency],
+            ['merchantId', qr && qr.merchantId],
+            ['merchantName', qr && qr.merchantName],
+            ['merchantCity', qr && qr.merchantCity],
+            ['expiresAt', qr && qr.expiresAt],
+            ['status', payment && payment.status],
+          ];
+          rows.forEach(([k, v]) => {
+            if (v === undefined || v === null) return;
+            const line = el('div', {});
+            line.appendChild(el('span', { class: 'k' }, k + ': '));
+            line.appendChild(document.createTextNode(String(v)));
+            summary.appendChild(line);
+          });
+          resultBody.appendChild(summary);
+
+          if (qr && qr.qrImage) {
+            const qrWrap = el('div', { style: 'margin-top:14px;' });
+            qrWrap.appendChild(el('h3', {}, 'KHQR image'));
+            qrWrap.appendChild(el('img', {
+              src: qr.qrImage,
+              alt: 'Bakong KHQR',
+              style: 'width:260px;height:260px;border:1px solid var(--border);border-radius:10px;background:#fff;padding:8px;',
+            }));
+            resultBody.appendChild(qrWrap);
+          }
+
+          if (qr && qr.qrString) {
+            resultBody.appendChild(el('h3', {}, 'qrString'));
+            resultBody.appendChild(el('pre', { class: 'detail', style: 'white-space:pre-wrap;word-break:break-all;' }, qr.qrString));
+          }
+
+          resultBody.appendChild(el('h3', {}, 'Raw response'));
+          resultBody.appendChild(el('pre', { class: 'detail' }, JSON.stringify({ payment, qr }, null, 2)));
+        };
+
+        const showAction = (label, data) => {
+          const box = el('div', { class: 'card' });
+          box.appendChild(el('h3', {}, label));
+          box.appendChild(el('pre', { class: 'detail' }, JSON.stringify(data, null, 2)));
+          resultBody.appendChild(box);
+        };
+
+        // --- Actions --------------------------------------------------------
+        const actionsCard = el('div', { class: 'card hidden' });
+        actionsCard.appendChild(el('h2', {}, '4. Check status / simulate webhook'));
+        actionsCard.appendChild(el('p', { class: 'hint' },
+          'Check status reads the local payment. Simulate success/failed/cancelled signs a Bakong-shaped webhook ' +
+          'with BAKONG_WEBHOOK_SECRET and runs the real webhook pipeline (signature verification, transaction lookup, ' +
+          'state transition). Use this when you cannot scan the QR with a real Bakong account.'
+        ));
+        const statusBtn = el('button', { class: 'act', type: 'button' }, 'Check status');
+        const successBtn = el('button', { class: 'act ok', type: 'button' }, 'Simulate success');
+        const failedBtn = el('button', { class: 'act danger', type: 'button' }, 'Simulate failed');
+        const cancelledBtn = el('button', { class: 'act danger', type: 'button' }, 'Simulate cancelled');
+        actionsCard.appendChild(el('div', { class: 'toolbar' }, [statusBtn, successBtn, failedBtn, cancelledBtn]));
+        host.appendChild(actionsCard);
+
+        const requirePayment = () => {
+          if (!currentPayment || !currentPayment.id) {
+            showBanner('Create a Bakong payment first.', 'info');
+            return false;
+          }
+          return true;
+        };
+
+        statusBtn.addEventListener('click', async () => {
+          if (!requirePayment()) return;
+          try {
+            const data = await apiFetch('/payments/' + currentPayment.id);
+            showAction('Status', data);
+            if (data && data.status) currentPayment.status = data.status;
+          } catch (err) {
+            showBanner(err.message || String(err));
+          }
+        });
+
+        const simulate = async (eventType) => {
+          if (!requirePayment()) return;
+          try {
+            const data = await apiFetch('/payments/bakong/simulate-webhook', {
+              method: 'POST',
+              body: JSON.stringify({ paymentId: currentPayment.id, eventType }),
+            });
+            showAction('Simulate ' + eventType, data);
+            if (data && data.status) currentPayment.status = data.status;
+            if (data && data.outcome) {
+              showBanner('Webhook outcome: ' + data.outcome + (data.status ? ' (payment ' + data.status + ')' : ''),
+                data.outcome === 'confirmed' ? 'ok' : 'info');
+            }
+          } catch (err) {
+            showBanner(err.message || String(err));
+          }
+        };
+
+        successBtn.addEventListener('click', () => simulate('success'));
+        failedBtn.addEventListener('click', () => simulate('failed'));
+        cancelledBtn.addEventListener('click', () => simulate('cancelled'));
+
+        // --- Polling --------------------------------------------------------
+        const startPolling = () => {
+          stopPolling();
+          pollTimer = setInterval(async () => {
+            if (!currentPayment || !currentPayment.id) return;
+            try {
+              const data = await apiFetch('/payments/' + currentPayment.id);
+              if (data && data.status) {
+                currentPayment.status = data.status;
+                if (['succeeded', 'failed', 'cancelled'].includes(String(data.status).toLowerCase())) {
+                  stopPolling();
+                  showBanner('Payment is now ' + data.status + '.', data.status === 'succeeded' ? 'ok' : '');
+                }
+              }
+            } catch (_) {
+              // ignore transient polling errors
+            }
+          }, 3000);
+        };
+
+        // --- Invoice loading ------------------------------------------------
+        const loadInvoices = async () => {
+          invoiceSelect.innerHTML = '';
+          invoiceSelect.appendChild(el('option', { value: '' }, 'Loading invoices…'));
+          selectedInvoice = null;
+          payableInvoices = [];
+          try {
+            const data = await apiFetch('/invoices?limit=50');
+            const { items } = unwrapList(data);
+            const payable = items.filter((inv) => {
+              const status = String(inv.status || '').toLowerCase();
+              const outstanding = Number(inv.outstandingAmount || 0);
+              return outstanding > 0 && ['issued', 'partially_paid'].includes(status) && !!inv.enrollmentId;
+            });
+            payableInvoices = payable;
+            invoiceSelect.innerHTML = '';
+            if (payable.length === 0) {
+              invoiceSelect.appendChild(el('option', { value: '' }, 'No payable enrollment invoices found'));
+              invoiceInfo.textContent = 'Create an invoice for a confirmed enrollment first (Invoices tab).';
+              return;
+            }
+            invoiceSelect.appendChild(el('option', { value: '' }, '— select an invoice —'));
+            payable.forEach((inv) => {
+              const label = (inv.invoiceNumber || inv.id) + ' · outstanding ' + inv.outstandingAmount + ' ' + (inv.currency || '');
+              invoiceSelect.appendChild(el('option', { value: inv.id }, label));
+            });
+            invoiceInfo.textContent = payable.length + ' payable enrollment invoice(s).';
+          } catch (err) {
+            invoiceSelect.innerHTML = '';
+            invoiceSelect.appendChild(el('option', { value: '' }, 'Failed to load invoices'));
+            invoiceInfo.textContent = err.message || String(err);
+          }
+        };
+
+        invoiceSelect.addEventListener('change', () => {
+          const id = invoiceSelect.value;
+          selectedInvoice = payableInvoices.find((inv) => inv.id === id) || null;
+          if (!id || !selectedInvoice) return;
+          const outstanding = Number(selectedInvoice.outstandingAmount || 0);
+          const amount = outstanding >= 10 ? '10.00' : outstanding.toFixed(2);
+          state.amount = amount;
+          const amountInput = formCard.querySelector('#f-amount');
+          if (amountInput) amountInput.value = amount;
+        });
+
+        reloadInvoicesBtn.addEventListener('click', loadInvoices);
+
+        // --- Create payment + generate QR -----------------------------------
+        generateBtn.addEventListener('click', async () => {
+          formErr.classList.add('hidden');
+          const invoiceId = invoiceSelect.value;
+          if (!invoiceId) {
+            formErr.textContent = 'Select an invoice first.';
+            formErr.classList.remove('hidden');
+            return;
+          }
+          const amount = String(state.amount || '').trim();
+          if (!/^\d{1,10}(\.\d{1,2})?$/.test(amount)) {
+            formErr.textContent = 'Amount must look like 10 or 10.00.';
+            formErr.classList.remove('hidden');
+            return;
+          }
+          const payload = {
+            invoiceId,
+            enrollmentId: selectedInvoice && selectedInvoice.enrollmentId ? selectedInvoice.enrollmentId : undefined,
+            amount,
+            method: 'khqr',
+            provider: 'bakong',
+            idempotencyKey: state.idempotencyKey || undefined,
+          };
+          generateBtn.disabled = true;
+          generateBtn.textContent = 'Generating…';
+          try {
+            const payment = await apiFetch('/payments', {
+              method: 'POST',
+              body: JSON.stringify(payload),
+            });
+            currentPayment = payment;
+            const qr = await apiFetch('/payments/bakong/qr', {
+              method: 'POST',
+              body: JSON.stringify({ paymentId: payment.id }),
+            });
+            currentQr = qr;
+            showResult(payment, qr);
+            actionsCard.classList.remove('hidden');
+            showBanner('KHQR generated for ' + (payment.paymentNumber || payment.id), 'ok');
+            if (String(payment.status || '').toLowerCase() === 'pending') startPolling();
+          } catch (err) {
+            formErr.textContent = err.message || String(err);
+            formErr.classList.remove('hidden');
+          } finally {
+            generateBtn.disabled = false;
+            generateBtn.textContent = 'Create payment & generate KHQR';
+          }
+        });
+
+        loadInvoices();
+      }
+
+      // ---------------------------------------------------------------------
+      // Auth
+      // ---------------------------------------------------------------------
+      function updateWhoami() {
+        const elw = document.getElementById('whoami');
+        elw.textContent = token ? 'token set' : 'not authenticated';
+      }
+
+      async function login(email, password) {
+        const errEl = document.getElementById('login-err') || document.getElementById('login-msg-inline');
+        if (errEl) errEl.classList.add('hidden');
         try {
           const data = await apiFetch('/auth/login', {
             method: 'POST',
             body: JSON.stringify({ email, password }),
           });
-          const token = data && data.accessToken;
-          if (!token) {
-            throw new Error('Login response did not include an access token.');
-          }
-          sessionStorage.setItem(STORAGE_KEY, token);
-          document.getElementById('login-password').value = '';
-          await boot();
+          if (!data || !data.accessToken) throw new Error('Login response missing accessToken');
+          setTokens(data.accessToken, data.refreshToken || '');
+          clearBanner();
+          document.getElementById('view-login').classList.add('hidden');
+          document.getElementById('view-console').classList.remove('hidden');
+          buildNav();
+          renderModule(ORDER[0]);
         } catch (err) {
-          msg.textContent =
-            err instanceof TypeError ? networkError().message : err.message || 'Login failed.';
-          msg.classList.remove('hidden');
-        } finally {
-          btn.disabled = false;
+          if (errEl) { errEl.textContent = err.message || String(err); errEl.classList.remove('hidden'); }
         }
       }
 
-      async function fetchMe(token) {
-        const res = await fetch(ME_URL, {
-          headers: { Authorization: 'Bearer ' + token },
+      function signOut() {
+        const tokenToRevoke = refreshToken;
+        setTokens('', '');
+        if (tokenToRevoke) {
+          fetch(API_BASE + '/auth/logout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ refreshToken: tokenToRevoke }),
+          }).catch(() => {});
+        }
+        document.getElementById('view-console').classList.add('hidden');
+        document.getElementById('view-login').classList.remove('hidden');
+        document.getElementById('nav').innerHTML = '';
+      }
+
+      function buildNav() {
+        const nav = document.getElementById('nav');
+        nav.innerHTML = '';
+        ORDER.forEach((key) => {
+          const mod = MODULES[key];
+          const b = el('button', {
+            class: currentModule === key ? 'active' : '',
+            onclick: () => {
+              document.querySelectorAll('#nav button').forEach((x) => x.classList.remove('active'));
+              b.classList.add('active');
+              renderModule(key);
+              window.scrollTo({ top: 0 });
+            },
+          }, mod.icon + ' ' + mod.label);
+          nav.appendChild(b);
         });
-        if (res.status === 401) return null;
-        if (!res.ok) throw new Error('GET /auth/me failed with ' + res.status);
-        return res.json();
       }
 
-      async function boot() {
-        const params = new URLSearchParams(location.search);
-        const token = params.get('token');
-        const oauthError = params.get('error');
-
-        if (token) {
-          sessionStorage.setItem(STORAGE_KEY, token);
-          history.replaceState(null, '', location.pathname);
+      function handleAuthCallback() {
+        if (window.location.pathname !== '/auth/callback') return;
+        const params = new URLSearchParams(window.location.search);
+        const accessToken = params.get('token');
+        const newRefreshToken = params.get('refreshToken');
+        const error = params.get('error');
+        if (accessToken) {
+          setTokens(accessToken, newRefreshToken || '');
         }
-
-        if (oauthError) {
-          history.replaceState(null, '', location.pathname);
-          document.getElementById('error-msg').textContent = oauthError;
-          show('error');
-          return;
+        if (error) {
+          const errEl = document.getElementById('login-err');
+          if (errEl) {
+            errEl.textContent = error;
+            errEl.classList.remove('hidden');
+          }
         }
+        window.history.replaceState({}, document.title, '/');
+      }
 
-        const stored = sessionStorage.getItem(STORAGE_KEY);
-        if (!stored) {
-          show('loggedOut');
-          return;
-        }
+      function boot() {
+        handleAuthCallback();
+        updateWhoami();
+        const baseInput = document.getElementById('api-base');
+        baseInput.value = API_BASE;
+        baseInput.addEventListener('change', () => {
+          API_BASE = baseInput.value.trim().replace(/\/+$/, '');
+          localStorage.setItem(STORAGE_BASE, API_BASE);
+        });
 
-        show('loading');
-        try {
-          const user = await fetchMe(stored);
-          if (!user) {
-            sessionStorage.removeItem(STORAGE_KEY);
-            show('loggedOut');
+        document.getElementById('token').value = token;
+        document.getElementById('token').addEventListener('change', (e) => {
+          setTokens(e.target.value.trim());
+        });
+
+        const inlineForm = document.getElementById('login-inline');
+        const inlineErr = document.getElementById('login-msg-inline');
+        inlineForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (inlineErr) inlineErr.classList.add('hidden');
+          const email = document.getElementById('login-email').value.trim();
+          const password = document.getElementById('login-password').value;
+          if (!email || !password) {
+            if (inlineErr) { inlineErr.textContent = 'Please enter email and password.'; inlineErr.classList.remove('hidden'); }
             return;
           }
-          document.getElementById('u-name').textContent =
-            [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email;
-          document.getElementById('u-email').textContent = user.email;
-          document.getElementById('u-id').textContent = user.id;
-          show('loggedIn');
-          await loadPayments();
-        } catch (err) {
-          const message =
-            err instanceof TypeError ? networkError().message : err.message || 'Unknown error';
-          document.getElementById('error-msg').textContent = message;
-          show('error');
+          const btn = document.getElementById('btn-login-inline');
+          btn.disabled = true;
+          await login(email, password);
+          btn.disabled = false;
+        });
+        const forgotToggle = document.getElementById('btn-forgot-toggle');
+        const forgotBox = document.getElementById('forgot-password-box');
+        const forgotMsg = document.getElementById('forgot-msg');
+        const forgotEmail = document.getElementById('forgot-email');
+        const forgotCode = document.getElementById('forgot-code');
+        const forgotNewPassword = document.getElementById('forgot-new-password');
+        const sendResetBtn = document.getElementById('btn-send-reset-code');
+        const resetPasswordBtn = document.getElementById('btn-reset-password');
+
+        const showForgotMsg = (text, kind) => {
+          forgotMsg.textContent = text || '';
+          forgotMsg.className = 'msg ' + (kind || '') + (text ? '' : ' hidden');
+        };
+
+        forgotToggle.addEventListener('click', () => {
+          forgotBox.classList.toggle('hidden');
+          if (!forgotBox.classList.contains('hidden')) {
+            const currentEmail = document.getElementById('login-email').value.trim();
+            if (currentEmail && !forgotEmail.value) forgotEmail.value = currentEmail;
+            forgotEmail.focus();
+          }
+        });
+
+        sendResetBtn.addEventListener('click', async () => {
+          showForgotMsg('');
+          const email = forgotEmail.value.trim();
+          if (!email) {
+            showForgotMsg('Please enter your email address.');
+            return;
+          }
+          sendResetBtn.disabled = true;
+          sendResetBtn.textContent = 'Sending…';
+          try {
+            const data = await apiFetch('/auth/forgot-password', {
+              method: 'POST',
+              body: JSON.stringify({ email }),
+            });
+            showForgotMsg((data && data.message) || 'If an account exists, a password reset code has been sent to your email.', 'ok');
+            forgotCode.focus();
+          } catch (err) {
+            showForgotMsg(err.message || String(err));
+          } finally {
+            sendResetBtn.disabled = false;
+            sendResetBtn.textContent = 'Send reset code';
+          }
+        });
+
+        resetPasswordBtn.addEventListener('click', async () => {
+          showForgotMsg('');
+          const email = forgotEmail.value.trim();
+          const code = forgotCode.value.trim();
+          const newPassword = forgotNewPassword.value;
+          if (!email || !code || !newPassword) {
+            showForgotMsg('Please enter your email, the 6-digit code, and a new password.');
+            return;
+          }
+          if (!/^\d{6}$/.test(code)) {
+            showForgotMsg('The reset code must be 6 digits.');
+            return;
+          }
+          if (newPassword.length < 8) {
+            showForgotMsg('The new password must be at least 8 characters.');
+            return;
+          }
+          resetPasswordBtn.disabled = true;
+          resetPasswordBtn.textContent = 'Resetting…';
+          try {
+            const data = await apiFetch('/auth/reset-password', {
+              method: 'POST',
+              body: JSON.stringify({ email, code, newPassword }),
+            });
+            showForgotMsg((data && data.message) || 'Password reset successfully. You can now log in with your new password.', 'ok');
+            forgotCode.value = '';
+            forgotNewPassword.value = '';
+            document.getElementById('login-email').value = email;
+            document.getElementById('login-password').value = '';
+            document.getElementById('login-password').focus();
+          } catch (err) {
+            showForgotMsg(err.message || String(err));
+          } finally {
+            resetPasswordBtn.disabled = false;
+            resetPasswordBtn.textContent = 'Reset password';
+          }
+        });
+
+        document.getElementById('btn-signout').addEventListener('click', signOut);
+        document.getElementById('btn-refresh').addEventListener('click', () => {
+          if (currentModule) renderModule(currentModule);
+        });
+
+        if (token) {
+          document.getElementById('view-login').classList.add('hidden');
+          document.getElementById('view-console').classList.remove('hidden');
+          buildNav();
+          renderModule(ORDER[0]);
+        } else {
+          document.getElementById('view-login').classList.remove('hidden');
+          document.getElementById('view-console').classList.add('hidden');
         }
       }
 
-      document.getElementById('login-form').addEventListener('submit', loginWithPassword);
-
-      document.getElementById('btn-google').addEventListener('click', () => {
-        window.location.href = GOOGLE_URL;
-      });
-
-      document.getElementById('btn-signout').addEventListener('click', signOut);
-
-      document.getElementById('btn-back').addEventListener('click', () => {
-        window.location.href = '/';
-      });
-
-      document.getElementById('btn-create').addEventListener('click', createPayment);
-      document.getElementById('btn-list').addEventListener('click', loadPayments);
-      document.getElementById('btn-refresh').addEventListener('click', loadPayments);
-      document.getElementById('btn-regenerate').addEventListener('click', () => {
-        if (currentQrPaymentId) generateQr(currentQrPaymentId);
-      });
-      document.getElementById('btn-simulate-success').addEventListener('click', () => {
-        if (currentQrPaymentId) simulate(currentQrPaymentId, 'success');
-      });
-      document.getElementById('btn-simulate-failed').addEventListener('click', () => {
-        if (currentQrPaymentId) simulate(currentQrPaymentId, 'failed');
-      });
-
-      boot();
+      document.addEventListener('DOMContentLoaded', boot);
     </script>
   </body>
 </html>

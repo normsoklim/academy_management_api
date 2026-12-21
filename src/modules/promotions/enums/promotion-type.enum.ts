@@ -1,0 +1,7 @@
+export enum PromotionType {
+  PERCENTAGE = 'PERCENTAGE',
+  FIXED_AMOUNT = 'FIXED_AMOUNT',
+  BOGO = 'BOGO',
+  GROUP = 'GROUP',
+  EARLY_BIRD = 'EARLY_BIRD',
+}

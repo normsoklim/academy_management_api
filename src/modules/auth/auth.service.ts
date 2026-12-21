@@ -5,15 +5,19 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
+import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { UsersService } from '../users/users.service.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { OtpService } from './otp.service.js';
+import { RefreshTokensRepository } from './repositories/refresh-tokens.repository.js';
 import { GoogleProfile } from './strategies/google.strategy.js';
 import { User, UserStatus } from '../users/entities/user.entity.js';
 import {
@@ -22,10 +26,15 @@ import {
 } from '../audit-logs/audit-logs.service.js';
 import type { AuditRequestInfo } from '../../common/request-info.js';
 
+/** Fallback lifetime used when a refresh token has no readable `exp` claim. */
+const DEFAULT_REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
 export interface AuthResponse {
   accessToken: string;
+  refreshToken: string;
   tokenType: 'Bearer';
   expiresIn: string;
+  refreshExpiresIn: string;
   user: {
     id: string;
     firstName: string;
@@ -56,6 +65,7 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly otpService: OtpService,
     private readonly auditLogsService: AuditLogsService,
+    private readonly refreshTokensRepository: RefreshTokensRepository,
   ) {}
 
   async register(dto: RegisterDto): Promise<RegisterResponse> {
@@ -130,7 +140,7 @@ export class AuthService {
       ...requestInfo,
     });
 
-    return this.createAuthResponse(user);
+    return this.createAuthResponse(user, requestInfo);
   }
 
   /**
@@ -174,10 +184,13 @@ export class AuthService {
     }
   }
 
-  async verifyEmail(dto: VerifyEmailDto): Promise<AuthResponse> {
+  async verifyEmail(
+    dto: VerifyEmailDto,
+    requestInfo: AuditRequestInfo = {},
+  ): Promise<AuthResponse> {
     const user = await this.otpService.verifyEmail(dto.email, dto.code);
 
-    return this.createAuthResponse(user);
+    return this.createAuthResponse(user, requestInfo);
   }
 
   async resendVerification(
@@ -188,6 +201,63 @@ export class AuthService {
     return {
       message:
         'If an account exists and is unverified, a new code has been sent.',
+    };
+  }
+
+  async forgotPassword(dto: ForgotPasswordDto): Promise<{ message: string }> {
+    await this.otpService.requestPasswordReset(dto.email);
+
+    return {
+      message:
+        'If an account exists, a password reset code has been sent to your email.',
+    };
+  }
+
+  async resetPassword(
+    dto: ResetPasswordDto,
+    requestInfo: AuditRequestInfo = {},
+  ): Promise<{ message: string }> {
+    const user = await this.otpService.verifyPasswordResetCode(
+      dto.email,
+      dto.code,
+    );
+
+    if (user.status === UserStatus.SUSPENDED) {
+      throw new UnauthorizedException('Your account is not active');
+    }
+
+    const passwordHash = await argon2.hash(dto.newPassword);
+    const updated = await this.usersService.completePasswordReset(
+      user.id,
+      passwordHash,
+    );
+
+    if (!updated) {
+      throw new UnauthorizedException('Unable to reset password');
+    }
+
+    // A password reset invalidates every existing session.
+    try {
+      await this.refreshTokensRepository.revokeAllForUser(user.id);
+    } catch (error) {
+      this.logger.error(
+        `Failed to revoke refresh tokens for user ${user.id}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+
+    await this.recordAuthenticationEvent({
+      actorUserId: user.id,
+      action: 'PASSWORD_RESET',
+      entityType: 'AUTHENTICATION',
+      entityId: user.id,
+      description: 'User reset their password using an OTP code.',
+      ...requestInfo,
+    });
+
+    return {
+      message:
+        'Password reset successfully. You can now log in with your new password.',
     };
   }
 
@@ -266,7 +336,109 @@ export class AuthService {
       ...requestInfo,
     });
 
-    return this.createAuthResponse(user);
+    return this.createAuthResponse(user, requestInfo);
+  }
+
+  /**
+   * Exchanges a valid refresh token for a new access/refresh token pair.
+   * Refresh tokens are single-use: the presented token is revoked and linked
+   * to its replacement. Presenting an already-revoked token is treated as
+   * reuse and revokes every active session for the user.
+   */
+  async refreshTokens(
+    refreshToken: string,
+    requestInfo: AuditRequestInfo = {},
+  ): Promise<AuthResponse> {
+    let payload: { sub?: string; type?: string };
+
+    try {
+      payload = await this.jwtService.verifyAsync(refreshToken, {
+        secret: this.getRefreshSecret(),
+      });
+    } catch {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    if (!payload?.sub || payload.type !== 'refresh') {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    const stored = await this.refreshTokensRepository.findByTokenHash(
+      this.hashToken(refreshToken),
+    );
+
+    if (!stored) {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    if (stored.revokedAt) {
+      await this.refreshTokensRepository.revokeAllForUser(stored.userId);
+      await this.recordAuthenticationEvent({
+        actorUserId: stored.userId,
+        action: 'REFRESH_TOKEN_REUSE_DETECTED',
+        entityType: 'AUTHENTICATION',
+        entityId: stored.userId,
+        description:
+          'A revoked refresh token was presented again; all sessions were revoked.',
+        ...requestInfo,
+      });
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    if (new Date(stored.expiresAt).getTime() <= Date.now()) {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    const user = await this.usersService.findById(stored.userId);
+
+    if (!user || user.status !== UserStatus.ACTIVE) {
+      await this.refreshTokensRepository.revoke(stored.id);
+      throw new UnauthorizedException('Your account is not active');
+    }
+
+    const { response, refreshTokenId } = await this.issueTokens(
+      user,
+      requestInfo,
+    );
+    await this.refreshTokensRepository.revoke(stored.id, refreshTokenId);
+
+    await this.recordAuthenticationEvent({
+      actorUserId: user.id,
+      action: 'TOKEN_REFRESHED',
+      entityType: 'AUTHENTICATION',
+      entityId: user.id,
+      description: 'User refreshed their access token.',
+      ...requestInfo,
+    });
+
+    return response;
+  }
+
+  /**
+   * Revokes the presented refresh token. Always succeeds so a client can
+   * clear its local session even if the token was already invalid.
+   */
+  async logout(
+    refreshToken: string,
+    requestInfo: AuditRequestInfo = {},
+  ): Promise<{ message: string }> {
+    const stored = await this.refreshTokensRepository.findByTokenHash(
+      this.hashToken(refreshToken),
+    );
+
+    if (stored && !stored.revokedAt) {
+      await this.refreshTokensRepository.revoke(stored.id);
+      await this.recordAuthenticationEvent({
+        actorUserId: stored.userId,
+        action: 'LOGOUT',
+        entityType: 'AUTHENTICATION',
+        entityId: stored.userId,
+        description: 'User logged out.',
+        ...requestInfo,
+      });
+    }
+
+    return { message: 'Logged out successfully.' };
   }
 
   private toPublicUser(user: User): RegisterResponse['user'] {
@@ -279,22 +451,83 @@ export class AuthService {
     };
   }
 
-  private async createAuthResponse(user: User): Promise<AuthResponse> {
-    const payload = {
+  private hashToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
+  private getRefreshSecret(): string {
+    const secret = this.configService.get<string>('JWT_REFRESH_SECRET');
+
+    if (!secret) {
+      throw new Error('JWT_REFRESH_SECRET is not configured');
+    }
+
+    return secret;
+  }
+
+  private getRefreshExpiresIn(): string {
+    return this.configService.get<string>('JWT_REFRESH_EXPIRES_IN', '7d');
+  }
+
+  private async issueTokens(
+    user: User,
+    requestInfo: AuditRequestInfo = {},
+  ): Promise<{ response: AuthResponse; refreshTokenId: string }> {
+    const accessToken = await this.jwtService.signAsync({
       sub: user.id,
       email: user.email,
-    };
+    });
 
-    const accessToken = await this.jwtService.signAsync(payload);
+    const refreshExpiresIn = this.getRefreshExpiresIn();
+    const refreshToken = await this.jwtService.signAsync(
+      {
+        sub: user.id,
+        jti: randomUUID(),
+        type: 'refresh',
+      },
+      {
+        secret: this.getRefreshSecret(),
+        expiresIn: refreshExpiresIn as JwtSignOptions['expiresIn'],
+      },
+    );
+
+    const decoded = this.jwtService.decode(refreshToken) as {
+      exp?: number;
+    } | null;
+    const expiresAt = decoded?.exp
+      ? new Date(decoded.exp * 1000)
+      : new Date(Date.now() + DEFAULT_REFRESH_TTL_MS);
+
+    const stored = await this.refreshTokensRepository.create({
+      userId: user.id,
+      tokenHash: this.hashToken(refreshToken),
+      expiresAt,
+      userAgent: requestInfo.userAgent ?? null,
+      ipAddress: requestInfo.ipAddress ?? null,
+    });
 
     return {
-      accessToken,
-      tokenType: 'Bearer',
-      expiresIn: this.configService.get<string>(
-        'JWT_ACCESS_EXPIRES_IN',
-        '15m',
-      ),
-      user: this.toPublicUser(user),
+      response: {
+        accessToken,
+        refreshToken,
+        tokenType: 'Bearer',
+        expiresIn: this.configService.get<string>(
+          'JWT_ACCESS_EXPIRES_IN',
+          '15m',
+        ),
+        refreshExpiresIn,
+        user: this.toPublicUser(user),
+      },
+      refreshTokenId: stored.id,
     };
+  }
+
+  private async createAuthResponse(
+    user: User,
+    requestInfo: AuditRequestInfo = {},
+  ): Promise<AuthResponse> {
+    const { response } = await this.issueTokens(user, requestInfo);
+
+    return response;
   }
 }

@@ -11,6 +11,7 @@ import {
   CreateOAuthUserData,
   CreateUserWithPasswordData,
   EmailVerificationUpdate,
+  PasswordResetUpdate,
   UsersRepository,
 } from './repositories/users.repository.js';
 import { User, UserStatus } from './entities/user.entity.js';
@@ -254,5 +255,30 @@ export class UsersService {
       isEmailVerified: true,
       status: UserStatus.ACTIVE,
     });
+  }
+
+  /**
+   * Finds a user by email including the password-reset code hash.
+   * Only the password-reset flow should call this.
+   */
+  async findByEmailForPasswordReset(email: string): Promise<User | null> {
+    return this.usersRepository.findByEmailForPasswordReset(email);
+  }
+
+  async updatePasswordReset(
+    id: string,
+    data: PasswordResetUpdate,
+  ): Promise<User | null> {
+    return this.usersRepository.updatePasswordReset(id, data);
+  }
+
+  /**
+   * Stores the new password hash and clears any pending reset code.
+   */
+  async completePasswordReset(
+    id: string,
+    passwordHash: string,
+  ): Promise<User | null> {
+    return this.usersRepository.completePasswordReset(id, passwordHash);
   }
 }
