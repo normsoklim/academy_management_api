@@ -229,6 +229,7 @@ describe('PaymentsService invoice integration', () => {
   let subscriptionsService: {
     settleBillingCycleAfterPayment: ReturnType<typeof vi.fn>;
   };
+  let promotionUsageService: { apply: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     paymentRepository = { findOne: vi.fn() };
@@ -305,6 +306,12 @@ describe('PaymentsService invoice integration', () => {
         .fn()
         .mockResolvedValue(undefined),
     };
+    promotionUsageService = {
+      apply: vi.fn().mockResolvedValue({
+        status: 'APPLIED',
+        requiresReconciliation: false,
+      }),
+    };
 
     service = new PaymentsService(
       paymentRepository as never,
@@ -319,6 +326,7 @@ describe('PaymentsService invoice integration', () => {
       invoicesService as unknown as InvoicesService,
       membershipsService as unknown as MembershipsService,
       subscriptionsService as unknown as SubscriptionsService,
+      promotionUsageService as never,
     );
   });
 
@@ -547,6 +555,7 @@ describe('PaymentsService invoice integration', () => {
         ACTOR_ID,
         {},
       );
+      expect(promotionUsageService.apply).not.toHaveBeenCalled();
     });
 
     it('settles the subscription billing cycle in the same transaction as subscription payment verification', async () => {
@@ -639,6 +648,10 @@ describe('PaymentsService invoice integration', () => {
         ACTOR_ID,
         {},
       );
+      expect(promotionUsageService.apply).toHaveBeenCalledWith(
+        manager,
+        ENROLLMENT_ID,
+      );
     });
   });
 
@@ -679,6 +692,43 @@ describe('PaymentsService invoice integration', () => {
         INVOICE_ID,
         null,
         {},
+      );
+      expect(promotionUsageService.apply).toHaveBeenCalledWith(
+        manager,
+        ENROLLMENT_ID,
+      );
+    });
+
+    it('applies reserved promotion usage only after provider-confirmed success', async () => {
+      const payment = buildPayment();
+      txPaymentRepository.findOne.mockResolvedValue(payment);
+      txEnrollmentRepository.findOne.mockResolvedValue(buildEnrollment());
+      txInvoiceRepository.findOne.mockResolvedValue(buildInvoice());
+      txStudentRepository.findOne.mockResolvedValue({
+        id: STUDENT_ID,
+        firstName: 'Sok',
+        lastName: 'Dara',
+      });
+      txReceiptRepository.findOne.mockResolvedValue(null);
+      manager.query = createManagerQuery({
+        committed: '100.00',
+        receiptSequence: '6',
+      });
+
+      const result = await service.confirmProviderPayment(
+        PAYMENT_ID,
+        'aba_payway',
+        'event-2',
+        'txn-2',
+        '100.00',
+        'USD',
+      );
+
+      expect(result.status).toBe(PaymentStatus.SUCCEEDED);
+      expect(result.receiptNumber).toBe('RCT-2026-000006');
+      expect(promotionUsageService.apply).toHaveBeenCalledWith(
+        manager,
+        ENROLLMENT_ID,
       );
     });
   });

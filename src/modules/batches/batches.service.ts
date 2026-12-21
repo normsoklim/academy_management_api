@@ -32,6 +32,7 @@ import {
   isDateRangeInclusiveValid,
   isDateRangeValid,
 } from './utils/academy-date.util.js';
+import { EnrollmentStatus } from '../enrollments/enums/enrollment-status.enum.js';
 
 /** PostgreSQL error code for a unique-constraint violation. */
 const UNIQUE_VIOLATION = '23505';
@@ -429,6 +430,149 @@ export class BatchesService {
     await this.assertBatchAccess(batch, actorUserId, 'batches.read');
 
     return batch;
+  }
+
+  /**
+   * Returns publicly available batches for a course identified by slug.
+   * Only batches belonging to published courses, with status UPCOMING or
+   * ONGOING, within the enrollment window, publicly available, and not
+   * soft-deleted are returned. Remaining seats are computed from confirmed
+   * and qualifying pending enrollments.
+   */
+  async findPublicByCourseSlug(
+    courseSlug: string,
+    pagination?: { page?: number; limit?: number },
+  ) {
+    const today = getAcademyToday();
+    const page = pagination?.page ?? 1;
+    const limit = pagination?.limit ?? 10;
+
+    const queryBuilder = this.batchRepository
+      .createQueryBuilder('batch')
+      .leftJoinAndSelect('batch.course', 'course')
+      .leftJoinAndSelect('batch.schedules', 'schedules')
+      // Select only columns that exist in the database. `course.learning_mode`
+      // is mapped on the entity but the column is not present in every schema
+      // revision, so it is intentionally excluded from the public batch query.
+      .select([
+        'batch.id',
+        'batch.batchCode',
+        'batch.courseId',
+        'batch.name',
+        'batch.description',
+        'batch.startDate',
+        'batch.endDate',
+        'batch.enrollmentStartDate',
+        'batch.enrollmentEndDate',
+        'batch.capacity',
+        'batch.price',
+        'batch.currency',
+        'batch.status',
+        'batch.isPubliclyAvailable',
+        'batch.createdBy',
+        'batch.updatedBy',
+        'batch.createdAt',
+        'batch.updatedAt',
+        'batch.deletedAt',
+      ])
+      .addSelect([
+        'course.id',
+        'course.courseCode',
+        'course.categoryId',
+        'course.title',
+        'course.slug',
+        'course.shortDescription',
+        'course.description',
+        'course.level',
+        'course.durationHours',
+        'course.price',
+        'course.currency',
+        'course.thumbnailUrl',
+        'course.status',
+        'course.createdAt',
+      ])
+      .addSelect([
+        'schedules.id',
+        'schedules.batchId',
+        'schedules.day',
+        'schedules.startTime',
+        'schedules.endTime',
+        'schedules.roomName',
+        'schedules.locationNote',
+        'schedules.isActive',
+        'schedules.createdAt',
+      ])
+      .where('batch.deletedAt IS NULL')
+      .andWhere('course.deletedAt IS NULL')
+      .andWhere('course.status = :courseStatus', {
+        courseStatus: CourseStatus.PUBLISHED,
+      })
+      .andWhere('course.slug = :courseSlug', { courseSlug })
+      .andWhere('batch.isPubliclyAvailable = :available', { available: true })
+      .andWhere(
+        'batch.status IN (:...statuses)',
+        { statuses: [BatchStatus.UPCOMING, BatchStatus.ONGOING] },
+      )
+      .andWhere('batch.enrollmentStartDate <= :today', { today })
+      .andWhere('batch.enrollmentEndDate >= :today', { today })
+      .orderBy('batch.startDate', 'ASC')
+      .skip((page - 1) * limit)
+      .take(limit);
+
+    const [batches, total] = await queryBuilder.getManyAndCount();
+
+    // Compute remaining seats for each batch
+    const batchIds = batches.map((b) => b.id);
+    const reservedCounts: Record<string, number> = {};
+
+    if (batchIds.length > 0) {
+      const counts = await this.batchRepository.manager.query(
+        `SELECT batch_id, COUNT(*)::int AS count
+         FROM enrollments
+         WHERE batch_id = ANY($1)
+           AND status = ANY($2)
+           AND deleted_at IS NULL
+         GROUP BY batch_id`,
+        [batchIds, [EnrollmentStatus.PENDING, EnrollmentStatus.CONFIRMED, EnrollmentStatus.ACTIVE]],
+      );
+
+      for (const row of counts) {
+        reservedCounts[row.batch_id] = Number(row.count);
+      }
+    }
+
+    return {
+      items: batches.map((batch) => ({
+        id: batch.id,
+        batchCode: batch.batchCode,
+        name: batch.name,
+        description: batch.description ?? null,
+        startDate: batch.startDate,
+        endDate: batch.endDate,
+        enrollmentStartDate: batch.enrollmentStartDate,
+        enrollmentEndDate: batch.enrollmentEndDate,
+        capacity: batch.capacity,
+        price: batch.price ?? null,
+        currency: batch.currency,
+        status: batch.status,
+        remainingSeats: batch.capacity - (reservedCounts[batch.id] ?? 0),
+        schedules: (batch.schedules ?? []).map((s) => ({
+          id: s.id,
+          day: s.day,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          roomName: s.roomName ?? null,
+          locationNote: s.locationNote ?? null,
+          isActive: s.isActive,
+        })),
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
   }
 
   async update(

@@ -94,6 +94,13 @@ export class Batch {
   })
   status: BatchStatus;
 
+  @Column({
+    name: 'is_publicly_available',
+    type: 'boolean',
+    default: true,
+  })
+  isPubliclyAvailable: boolean;
+
   @Column({ name: 'created_by', type: 'uuid', nullable: true })
   createdBy: string | null;
 

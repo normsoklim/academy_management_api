@@ -103,6 +103,8 @@ const rolePermissionMap: Record<string, string[]> = {
     'payments.refund',
     'payments.verify',
     'payments.reports.read',
+    'promotions.usage.read',
+    'promotions.reports.read',
     'refunds.create',
     'invoices.create',
     'invoices.read',

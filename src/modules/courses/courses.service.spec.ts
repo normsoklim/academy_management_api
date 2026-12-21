@@ -52,6 +52,7 @@ function buildCourse(overrides: Partial<Course> = {}): Course {
     price: '150.00',
     currency: CourseCurrency.USD,
     thumbnailUrl: 'https://example.com/course-thumbnail.jpg',
+    learningMode: null,
     status: CourseStatus.DRAFT,
     createdBy: ACTOR_ID,
     updatedBy: null,

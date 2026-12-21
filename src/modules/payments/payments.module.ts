@@ -34,6 +34,7 @@ import { PermissionsModule } from '../permissions/permissions.module.js';
 import { InvoicesModule } from '../invoices/invoices.module.js';
 import { MembershipsModule } from '../memberships/memberships.module.js';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module.js';
+import { PromotionsModule } from '../promotions/promotions.module.js';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { SubscriptionsModule } from '../subscriptions/subscriptions.module.js';
     InvoicesModule,
     MembershipsModule,
     SubscriptionsModule,
+    PromotionsModule,
     // forwardRef because PermissionsModule <-> AuditLogsModule already form a
     // circular dependency; importing both here keeps the graph resolvable.
     forwardRef(() => AuditLogsModule),

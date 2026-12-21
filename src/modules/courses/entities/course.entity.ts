@@ -14,6 +14,7 @@ import { CourseCategory } from './course-category.entity.js';
 import { CourseLevel } from '../enums/course-level.enum.js';
 import { CourseStatus } from '../enums/course-status.enum.js';
 import { CourseCurrency } from '../enums/course-currency.enum.js';
+import { LearningMode } from '../dto/public-course-query.dto.js';
 
 /**
  * An educational program offered by the academy (for example "Web
@@ -86,6 +87,15 @@ export class Course {
     default: CourseLevel.BEGINNER,
   })
   level: CourseLevel;
+
+  @Column({
+    name: 'learning_mode',
+    type: 'enum',
+    enum: LearningMode,
+    enumName: 'courses_learning_mode_enum',
+    nullable: true,
+  })
+  learningMode: LearningMode | null;
 
   @Column({
     name: 'duration_hours',

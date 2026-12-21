@@ -241,6 +241,8 @@ describe('Promotion DTO validation', () => {
       batchId: BATCH_ID,
       discountAmount: 10,
       finalPrice: 90,
+      originalAmount: 100,
+      userId: '00000000-0000-4000-8000-000000000099',
     });
 
     const errors = await validate(dto, {
@@ -249,7 +251,12 @@ describe('Promotion DTO validation', () => {
     });
 
     expect(fieldsWithErrors(errors)).toEqual(
-      expect.arrayContaining(['discountAmount', 'finalPrice']),
+      expect.arrayContaining([
+        'discountAmount',
+        'finalPrice',
+        'originalAmount',
+        'userId',
+      ]),
     );
   });
 
@@ -257,6 +264,7 @@ describe('Promotion DTO validation', () => {
     const dto = plainToInstance(PreviewDiscountDto, {
       batchId: BATCH_ID,
       promoCode: ' early20 ',
+      groupParticipantCount: 3,
     });
 
     const errors = await validate(dto, {
@@ -266,6 +274,21 @@ describe('Promotion DTO validation', () => {
 
     expect(errors).toHaveLength(0);
     expect(dto.promoCode).toBe('EARLY20');
+    expect(dto.groupParticipantCount).toBe(3);
+  });
+
+  it('rejects a group participant count below 2', async () => {
+    const dto = plainToInstance(PreviewDiscountDto, {
+      batchId: BATCH_ID,
+      groupParticipantCount: 1,
+    });
+
+    const errors = await validate(dto, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+
+    expect(fieldsWithErrors(errors)).toContain('groupParticipantCount');
   });
 
   it('allows partial updates through UpdatePromotionDto', async () => {

@@ -92,10 +92,10 @@ describe('database seeds', () => {
     await seedPermissions(manager);
     await seedPermissions(manager);
 
-    expect(repository.save).toHaveBeenCalledTimes(102);
-    expect(rows).toHaveLength(102);
+    expect(repository.save).toHaveBeenCalledTimes(105);
+    expect(rows).toHaveLength(105);
     expect(new Set(rows.map((permission) => permission.code)).size).toBe(
-      102,
+      105,
     );
 
     const createStudent = rows.find(
@@ -116,6 +116,33 @@ describe('database seeds', () => {
       name: 'Read Audit Logs',
       module: 'audit_logs',
       description: 'View system audit history',
+    });
+
+    expect(
+      rows.find(
+        (permission) => permission.code === 'promotions.usage.read',
+      ),
+    ).toMatchObject({
+      name: 'View Promotion Usage',
+      module: 'promotions',
+    });
+
+    expect(
+      rows.find(
+        (permission) => permission.code === 'promotions.reports.read',
+      ),
+    ).toMatchObject({
+      name: 'View Promotion Reports',
+      module: 'promotions',
+    });
+
+    expect(
+      rows.find(
+        (permission) => permission.code === 'promotions.usage.export',
+      ),
+    ).toMatchObject({
+      name: 'Export Promotion Usage',
+      module: 'promotions',
     });
   });
 
@@ -154,7 +181,7 @@ describe('database seeds', () => {
     await seedRolePermissions(manager);
 
     expect(rolePermissionRepository.save).toHaveBeenCalledTimes(1);
-    expect(rolePermissionRows).toHaveLength(315);
+    expect(rolePermissionRows).toHaveLength(323);
 
     const codesFor = (roleCode: string): string[] => {
       const role = roleRows.find((item) => item.code === roleCode);
@@ -172,7 +199,7 @@ describe('database seeds', () => {
       return permissionCodes.sort((a, b) => a.localeCompare(b));
     };
 
-    expect(codesFor('SUPER_ADMIN')).toHaveLength(102);
+    expect(codesFor('SUPER_ADMIN')).toHaveLength(105);
     expect(codesFor('SUPER_ADMIN')).toContain('audit_logs.read');
     expect(codesFor('SUPER_ADMIN')).toContain('enrollments.change_status');
     expect(codesFor('SUPER_ADMIN')).toContain('invoices.void');
@@ -180,9 +207,12 @@ describe('database seeds', () => {
     expect(codesFor('SUPER_ADMIN')).toContain('memberships.purchase');
     expect(codesFor('SUPER_ADMIN')).toContain('subscriptions.retry_payment');
     expect(codesFor('SUPER_ADMIN')).toContain('subscription_plans.update');
+    expect(codesFor('SUPER_ADMIN')).toContain('promotions.usage.read');
+    expect(codesFor('SUPER_ADMIN')).toContain('promotions.reports.read');
+    expect(codesFor('SUPER_ADMIN')).toContain('promotions.usage.export');
     expect(codesFor('SUPER_ADMIN')).toContain('promotions.create');
     expect(codesFor('SUPER_ADMIN')).toContain('promotions.activate');
-    expect(codesFor('ADMIN')).toHaveLength(95);
+    expect(codesFor('ADMIN')).toHaveLength(98);
     expect(codesFor('ADMIN')).toContain('subscription_plans.create');
     expect(codesFor('ADMIN')).toContain('subscriptions.manage');
     expect(codesFor('ADMIN')).toContain('audit_logs.read');
@@ -198,6 +228,9 @@ describe('database seeds', () => {
     expect(codesFor('ADMIN')).toContain('memberships.renew');
     expect(codesFor('ADMIN')).toContain('promotions.create');
     expect(codesFor('ADMIN')).toContain('promotions.read');
+    expect(codesFor('ADMIN')).toContain('promotions.usage.read');
+    expect(codesFor('ADMIN')).toContain('promotions.reports.read');
+    expect(codesFor('ADMIN')).toContain('promotions.usage.export');
     expect(codesFor('ADMIN')).toContain('promotions.update');
     expect(codesFor('ADMIN')).toContain('promotions.activate');
     expect(codesFor('ADMIN')).toContain('promotions.disable');
@@ -248,7 +281,13 @@ describe('database seeds', () => {
     expect(codesFor('TRAINER')).not.toContain('receipts.read');
     expect(codesFor('TRAINER')).not.toContain('subscriptions.read');
     expect(codesFor('TRAINER')).not.toContain('subscription_plans.read');
-    expect(codesFor('ACCOUNTANT')).toHaveLength(26);
+    expect(codesFor('TRAINER')).not.toContain('promotions.usage.read');
+    expect(codesFor('TRAINER')).not.toContain('promotions.reports.read');
+    expect(codesFor('TRAINER')).not.toContain('promotions.usage.export');
+    expect(codesFor('ACCOUNTANT')).toHaveLength(28);
+    expect(codesFor('ACCOUNTANT')).toContain('promotions.usage.read');
+    expect(codesFor('ACCOUNTANT')).toContain('promotions.reports.read');
+    expect(codesFor('ACCOUNTANT')).not.toContain('promotions.usage.export');
     expect(codesFor('ACCOUNTANT')).toContain('trainers.read');
     expect(codesFor('ACCOUNTANT')).toContain('courses.read');
     expect(codesFor('ACCOUNTANT')).toContain('course_categories.read');
@@ -284,6 +323,9 @@ describe('database seeds', () => {
     expect(codesFor('STUDENT')).not.toContain('enrollments.change_status');
     expect(codesFor('STUDENT')).toContain('receipts.read');
     expect(codesFor('STUDENT')).not.toContain('invoices.void');
+    expect(codesFor('STUDENT')).not.toContain('promotions.usage.read');
+    expect(codesFor('STUDENT')).not.toContain('promotions.reports.read');
+    expect(codesFor('STUDENT')).not.toContain('promotions.usage.export');
   });
 
   it('assigns the configured data scope to existing role permissions', async () => {

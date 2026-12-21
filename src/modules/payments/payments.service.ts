@@ -27,6 +27,7 @@ import { Subscription } from '../subscriptions/entities/subscription.entity.js';
 import { SubscriptionBillingCycle } from '../subscriptions/entities/subscription-billing-cycle.entity.js';
 import { SubscriptionStatus } from '../subscriptions/enums/subscription-status.enum.js';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
+import { PromotionUsageService } from '../promotions/services/promotion-usage.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { DataScopeService } from '../permissions/data-scope.service.js';
 import { DataScope } from '../permissions/enums/data-scope.enum.js';
@@ -89,6 +90,7 @@ export class PaymentsService {
     private readonly invoicesService: InvoicesService,
     private readonly membershipsService: MembershipsService,
     private readonly subscriptionsService: SubscriptionsService,
+    private readonly promotionUsageService: PromotionUsageService,
   ) {}
 
   private toCents(value: string): bigint {
@@ -101,6 +103,42 @@ export class PaymentsService {
     const fraction = String(value % 100n).padStart(2, '0');
 
     return `${whole}.${fraction}`;
+  }
+
+  /**
+   * Applies a reserved promotion usage after a verified successful payment.
+   *
+   * The payment provider never controls usage directly; this is the only place
+   * a RESERVED row may move to APPLIED. If the reservation was already released
+   * (late success callback after cancellation/expiry), the usage is left
+   * RELEASED and a reconciliation/manual-review audit event is recorded instead
+   * of silently reviving it.
+   */
+  private async applyPromotionUsageForEnrollment(
+    manager: EntityManager,
+    enrollmentId: string,
+    requestInfo: AuditRequestInfo = {},
+  ): Promise<void> {
+    const result = await this.promotionUsageService.apply(manager, enrollmentId);
+
+    if (result.requiresReconciliation) {
+      await this.auditLogsService.record(
+        {
+          actorUserId: null,
+          action: 'PROMOTION_USAGE_LATE_PAYMENT_REVIEW',
+          entityType: 'PROMOTION_USAGE',
+          entityId: enrollmentId,
+          description:
+            'A successful payment arrived after the promotion reservation was released; the usage remains RELEASED and requires reconciliation/manual review.',
+          metadata: {
+            enrollmentId,
+            usageStatus: result.status,
+          },
+          ...requestInfo,
+        },
+        manager,
+      );
+    }
   }
 
   /**
@@ -1120,6 +1158,12 @@ export class PaymentsService {
         );
       }
 
+      // Only a verified successful payment can consume a reserved promotion
+      // slot. The update shares the payment transaction and is idempotent.
+      if (enrollment) {
+        await this.applyPromotionUsageForEnrollment(manager, enrollment.id, requestInfo);
+      }
+
       return payment;
     });
   }
@@ -1307,6 +1351,13 @@ export class PaymentsService {
           );
         }
 
+        // Idempotent webhook retry: applying an already-APPLIED usage is a
+        // no-op, but this also repairs an enrollment whose usage has not yet
+        // been marked applied.
+        if (enrollment) {
+          await this.applyPromotionUsageForEnrollment(manager, enrollment.id, requestInfo);
+        }
+
         return payment;
       }
 
@@ -1466,6 +1517,11 @@ export class PaymentsService {
           null,
           requestInfo,
         );
+      }
+
+      // Only a signed provider confirmation can consume the reserved slot.
+      if (enrollment) {
+        await this.applyPromotionUsageForEnrollment(manager, enrollment.id, requestInfo);
       }
 
       return payment;

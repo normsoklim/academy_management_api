@@ -93,6 +93,37 @@ const permissionOverrides: Record<
   },
 };
 
+/**
+ * Permissions that do not follow the `module.action` seed layout, either
+ * because their code has an extra segment or because they are grouped under
+ * a parent module (for example promotion reporting permissions).
+ */
+const explicitPermissions: Array<{
+  code: string;
+  name: string;
+  module: string;
+  description: string;
+}> = [
+  {
+    code: 'promotions.usage.read',
+    name: 'View Promotion Usage',
+    module: 'promotions',
+    description: 'View promotion redemption history and remaining capacity',
+  },
+  {
+    code: 'promotions.reports.read',
+    name: 'View Promotion Reports',
+    module: 'promotions',
+    description: 'View promotion usage reports and performance statistics',
+  },
+  {
+    code: 'promotions.usage.export',
+    name: 'Export Promotion Usage',
+    module: 'promotions',
+    description: 'Export promotion usage history as CSV',
+  },
+];
+
 function formatPermissionName(code: string): string {
   return code
     .split('.')
@@ -127,6 +158,16 @@ export async function seedPermissions(
           }),
         );
       }
+    }
+  }
+
+  for (const permission of explicitPermissions) {
+    const existing = await repository.findOne({
+      where: { code: permission.code },
+    });
+
+    if (!existing) {
+      await repository.save(repository.create(permission));
     }
   }
 

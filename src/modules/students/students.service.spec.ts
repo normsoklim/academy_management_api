@@ -34,6 +34,8 @@ function buildStudent(overrides: Partial<Student> = {}): Student {
     dateOfBirth: '2004-05-20',
     email: 'sok.dara@example.com',
     phone: '012345678',
+    organization: null,
+    position: null,
     address: 'Phnom Penh, Cambodia',
     guardianName: 'Sok Vanna',
     guardianPhone: '098765432',

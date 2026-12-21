@@ -15,6 +15,7 @@ import type { AuditRequestInfo } from '../../common/request-info.js';
 import { CreateCourseDto } from './dto/create-course.dto.js';
 import { UpdateCourseDto } from './dto/update-course.dto.js';
 import { QueryCourseDto } from './dto/query-course.dto.js';
+import { PublicCourseQueryDto, LearningMode } from './dto/public-course-query.dto.js';
 
 import { CourseStatus } from './enums/course-status.enum.js';
 import { CourseLevel } from './enums/course-level.enum.js';
@@ -291,6 +292,139 @@ export class CoursesService {
       where: { id },
       relations: { category: true },
     });
+
+    if (!course) {
+      throw new NotFoundException('Course not found.');
+    }
+
+    return course;
+  }
+
+  /**
+   * Returns published, non-deleted courses for the public catalog.
+   * Draft, archived, or soft-deleted records are never exposed.
+   */
+  async findPublic(query: PublicCourseQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+
+    const queryBuilder = this.courseRepository
+      .createQueryBuilder('course')
+      .leftJoinAndSelect('course.category', 'category')
+      // Select only columns that exist in the database. `learning_mode` is
+      // mapped on the entity but the column is not present in every schema
+      // revision, so it is intentionally excluded from the public list query.
+      .select([
+        'course.id',
+        'course.courseCode',
+        'course.categoryId',
+        'course.title',
+        'course.slug',
+        'course.shortDescription',
+        'course.level',
+        'course.durationHours',
+        'course.price',
+        'course.currency',
+        'course.thumbnailUrl',
+        'course.status',
+        'course.createdAt',
+      ])
+      .addSelect(['category.id', 'category.name', 'category.code'])
+      .where('course.status = :status', { status: CourseStatus.PUBLISHED })
+      .andWhere('course.deletedAt IS NULL');
+
+    const search = query.search?.trim();
+
+    if (search) {
+      queryBuilder.andWhere(
+        `(
+          course.courseCode ILIKE :search OR
+          course.title ILIKE :search OR
+          course.shortDescription ILIKE :search OR
+          course.description ILIKE :search
+        )`,
+        { search: `%${search}%` },
+      );
+    }
+
+    if (query.categoryId) {
+      queryBuilder.andWhere('course.categoryId = :categoryId', {
+        categoryId: query.categoryId,
+      });
+    }
+
+    if (query.level) {
+      queryBuilder.andWhere('course.level = :level', {
+        level: query.level,
+      });
+    }
+
+    if (query.learningMode) {
+      queryBuilder.andWhere('course.learningMode = :learningMode', {
+        learningMode: query.learningMode,
+      });
+    }
+
+    if (query.minPrice !== undefined) {
+      queryBuilder.andWhere('course.price >= :minPrice', {
+        minPrice: query.minPrice,
+      });
+    }
+
+    if (query.maxPrice !== undefined) {
+      queryBuilder.andWhere('course.price <= :maxPrice', {
+        maxPrice: query.maxPrice,
+      });
+    }
+
+    const sortField = query.sortBy ?? 'createdAt';
+    const sortOrder = query.sortOrder ?? 'DESC';
+    queryBuilder.orderBy(`course.${sortField}`, sortOrder);
+
+    const [data, total] = await queryBuilder
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      data,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  /**
+   * Returns a published course by its slug for the public detail page.
+   * Draft, archived, or soft-deleted records are never exposed.
+   */
+  async findPublicBySlug(slug: string): Promise<Course> {
+    const course = await this.courseRepository
+      .createQueryBuilder('course')
+      .leftJoinAndSelect('course.category', 'category')
+      .select([
+        'course.id',
+        'course.courseCode',
+        'course.categoryId',
+        'course.title',
+        'course.slug',
+        'course.shortDescription',
+        'course.description',
+        'course.level',
+        'course.durationHours',
+        'course.price',
+        'course.currency',
+        'course.thumbnailUrl',
+        'course.status',
+        'course.createdAt',
+      ])
+      .addSelect(['category.id', 'category.name', 'category.code'])
+      .where('course.slug = :slug', { slug })
+      .andWhere('course.status = :status', { status: CourseStatus.PUBLISHED })
+      .getOne();
 
     if (!course) {
       throw new NotFoundException('Course not found.');

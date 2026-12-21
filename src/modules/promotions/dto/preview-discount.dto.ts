@@ -1,12 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsInt,
   IsOptional,
   IsString,
   IsUUID,
   Length,
-  MaxLength,
-  MinLength,
+  Min,
 } from 'class-validator';
 
 const normalizeCode = ({ value }: { value: unknown }): unknown =>
@@ -14,10 +14,11 @@ const normalizeCode = ({ value }: { value: unknown }): unknown =>
 
 export class PreviewDiscountDto {
   @ApiProperty({
-    description: 'Batch being enrolled in. The backend loads the price from the database.',
+    description:
+      'Batch being enrolled in. The backend loads the price from the database.',
     example: '5e4d3c2b-1a0f-4e9d-8c7b-6a5f4e3d2c1b',
   })
-  @IsUUID('4')
+  @IsUUID()
   batchId: string;
 
   @ApiPropertyOptional({
@@ -34,14 +35,12 @@ export class PreviewDiscountDto {
 
   @ApiPropertyOptional({
     description:
-      'Optional grouped registration identifier used to evaluate group discounts.',
-    example: 'group-2026-0001',
-    minLength: 1,
-    maxLength: 100,
+      'Optional number of participants in a grouped registration used to evaluate group-tier discounts.',
+    example: 3,
+    minimum: 2,
   })
   @IsOptional()
-  @IsString()
-  @MinLength(1)
-  @MaxLength(100)
-  groupRegistrationId?: string;
+  @IsInt()
+  @Min(2)
+  groupParticipantCount?: number;
 }

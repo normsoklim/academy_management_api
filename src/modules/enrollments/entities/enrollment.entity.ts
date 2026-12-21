@@ -15,6 +15,7 @@ import { Student } from '../../students/entities/student.entity.js';
 import { Batch } from '../../batches/entities/batch.entity.js';
 import { User } from '../../users/entities/user.entity.js';
 import { EnrollmentStatus } from '../enums/enrollment-status.enum.js';
+import { EnrollmentSource } from '../enums/enrollment-source.enum.js';
 import { EnrollmentStatusHistory } from './enrollment-status-history.entity.js';
 
 /**
@@ -61,6 +62,15 @@ export class Enrollment {
   batch: Batch;
 
   @Column({
+    name: 'source',
+    type: 'enum',
+    enum: EnrollmentSource,
+    enumName: 'enrollments_source_enum',
+    default: EnrollmentSource.ADMIN,
+  })
+  source: EnrollmentSource;
+
+  @Column({
     type: 'enum',
     enum: EnrollmentStatus,
     enumName: 'enrollments_status_enum',
@@ -95,6 +105,19 @@ export class Enrollment {
 
   @Column({ type: 'varchar', length: 3 })
   currency: string;
+
+  /**
+   * Secure, unguessable reference for public enrollment status lookup.
+   * Never exposes the sequential database ID. Generated server-side on
+   * enrollment creation.
+   */
+  @Column({
+    name: 'public_reference',
+    type: 'varchar',
+    length: 100,
+    nullable: true,
+  })
+  publicReference: string | null;
 
   @Column({
     name: 'enrolled_at',

@@ -14,6 +14,7 @@ import { User } from '../../users/entities/user.entity.js';
 import type { User as UserType } from '../../users/entities/user.entity.js';
 import { StudentGender } from '../enums/student-gender.enum.js';
 import { StudentStatus } from '../enums/student-status.enum.js';
+import { StudentRegistrationSource } from '../enums/student-registration-source.enum.js';
 
 /**
  * Academy-specific student profile. Kept separate from `users` so a student
@@ -102,6 +103,38 @@ export class Student {
     nullable: true,
   })
   address: string | null;
+
+  @Column({
+    name: 'organization',
+    type: 'varchar',
+    length: 200,
+    nullable: true,
+  })
+  organization: string | null;
+
+  @Column({
+    name: 'position',
+    type: 'varchar',
+    length: 200,
+    nullable: true,
+  })
+  position: string | null;
+
+  @Column({
+    name: 'registration_source',
+    type: 'enum',
+    enum: StudentRegistrationSource,
+    enumName: 'students_registration_source_enum',
+    default: StudentRegistrationSource.ADMIN,
+  })
+  registrationSource: StudentRegistrationSource;
+
+  @Column({
+    name: 'is_guest',
+    type: 'boolean',
+    default: false,
+  })
+  isGuest: boolean;
 
   @Column({
     name: 'guardian_name',

@@ -35,7 +35,18 @@ import { PromotionUsageStatus } from '../enums/promotion-usage-status.enum.js';
 )
 @Index('IDX_promotion_usages_promotion_status', ['promotionId', 'status'])
 @Index('IDX_promotion_usages_user', ['promotionId', 'userId'])
+@Index('IDX_promotion_usages_user_status', ['userId', 'status'])
 @Index('IDX_promotion_usages_enrollment_id', ['enrollmentId'])
+@Index('IDX_promotion_usages_promotion_reserved_at', [
+  'promotionId',
+  'reservedAt',
+])
+@Index('IDX_promotion_usages_status_reserved_at', ['status', 'reservedAt'])
+@Index('IDX_promotion_usages_status_applied_at', ['status', 'appliedAt'])
+@Index('UQ_promotion_usages_enrollment', ['enrollmentId'], {
+  unique: true,
+  where: '"enrollment_id" IS NOT NULL',
+})
 export class PromotionUsage {
   @PrimaryGeneratedColumn('uuid')
   id: string;

@@ -2,12 +2,15 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -16,18 +19,24 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 
 import { PromotionsService } from './promotions.service.js';
+import { DiscountCalculationService } from './services/discount-calculation.service.js';
+import { PromotionUsageReportService } from './services/promotion-usage-report.service.js';
 import { CreatePromotionDto } from './dto/create-promotion.dto.js';
 import { UpdatePromotionDto } from './dto/update-promotion.dto.js';
 import { QueryPromotionsDto } from './dto/query-promotions.dto.js';
+import { PreviewDiscountDto } from './dto/preview-discount.dto.js';
+import { QueryPromotionUsageDto } from './dto/query-promotion-usage.dto.js';
+import { QueryPromotionReportDto } from './dto/query-promotion-report.dto.js';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from '../permissions/guards/permissions.guard.js';
 import { RequirePermissions } from '../permissions/decorators/require-permissions.decorator.js';
 
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
+import { SkipResponseTransform } from '../../common/decorators/skip-response-transform.decorator.js';
 import { getRequestInfo } from '../../common/request-info.js';
 
 interface AuthenticatedRequest extends Request {
@@ -42,7 +51,33 @@ interface AuthenticatedRequest extends Request {
 @Controller('promotions')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class PromotionsController {
-  constructor(private readonly promotionsService: PromotionsService) {}
+  constructor(
+    private readonly promotionsService: PromotionsService,
+    private readonly discountCalculationService: DiscountCalculationService,
+    private readonly promotionUsageReportService: PromotionUsageReportService,
+  ) {}
+
+  @Post('preview')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('enrollments.create')
+  @ResponseMessage('Discount preview calculated successfully.')
+  @ApiOperation({
+    summary: 'Preview the enrollment price with the winning discount',
+  })
+  @ApiResponse({ status: 200, description: 'Price preview calculated' })
+  @ApiResponse({ status: 400, description: 'Invalid batch price' })
+  @ApiResponse({ status: 404, description: 'Batch not found' })
+  previewDiscount(
+    @Req() request: AuthenticatedRequest,
+    @Body() dto: PreviewDiscountDto,
+  ) {
+    return this.discountCalculationService.preview({
+      userId: request.user.id,
+      batchId: dto.batchId,
+      promoCode: dto.promoCode,
+      groupParticipantCount: dto.groupParticipantCount,
+    });
+  }
 
   @Post()
   @RequirePermissions('promotions.create')
@@ -73,6 +108,18 @@ export class PromotionsController {
     return this.promotionsService.findAll(query);
   }
 
+  @Get('usage-overview')
+  @RequirePermissions('promotions.reports.read')
+  @ResponseMessage('Promotion usage overview retrieved successfully.')
+  @ApiOperation({ summary: 'Get usage statistics across all promotions' })
+  @ApiResponse({ status: 200, description: 'Promotion usage overview' })
+  getUsageOverview(@Query() query: QueryPromotionReportDto) {
+    return this.promotionUsageReportService.getUsageOverview(
+      query.fromDate,
+      query.toDate,
+    );
+  }
+
   @Get(':id')
   @RequirePermissions('promotions.read')
   @ResponseMessage('Promotion retrieved successfully.')
@@ -81,6 +128,67 @@ export class PromotionsController {
   @ApiResponse({ status: 404, description: 'Promotion not found' })
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.promotionsService.findOne(id);
+  }
+
+  @Get(':id/usage-summary')
+  @RequirePermissions('promotions.usage.read')
+  @ResponseMessage('Promotion usage summary retrieved successfully.')
+  @ApiOperation({ summary: 'Get the usage summary for one promotion' })
+  @ApiResponse({ status: 200, description: 'Promotion usage summary' })
+  @ApiResponse({ status: 404, description: 'Promotion not found' })
+  getUsageSummary(@Param('id', ParseUUIDPipe) id: string) {
+    return this.promotionUsageReportService.getPromotionSummary(id);
+  }
+
+  @Get(':id/usages')
+  @RequirePermissions('promotions.usage.read')
+  @ResponseMessage('Promotion usages retrieved successfully.')
+  @ApiOperation({ summary: 'Get paginated redemption history for one promotion' })
+  @ApiResponse({ status: 200, description: 'Promotion usage history' })
+  @ApiResponse({ status: 404, description: 'Promotion not found' })
+  getPromotionUsages(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: QueryPromotionUsageDto,
+  ) {
+    return this.promotionUsageReportService.getPromotionUsages(id, query);
+  }
+
+  @Get(':id/remaining-capacity')
+  @RequirePermissions('promotions.usage.read')
+  @ResponseMessage('Promotion remaining capacity retrieved successfully.')
+  @ApiOperation({ summary: 'Get the remaining usage capacity for one promotion' })
+  @ApiResponse({ status: 200, description: 'Remaining promotion capacity' })
+  @ApiResponse({ status: 404, description: 'Promotion not found' })
+  getRemainingCapacity(@Param('id', ParseUUIDPipe) id: string) {
+    return this.promotionUsageReportService.getRemainingCapacity(id);
+  }
+
+  @Get(':id/export')
+  @RequirePermissions('promotions.usage.export')
+  @SkipResponseTransform()
+  @ApiOperation({ summary: 'Export promotion usage history as CSV' })
+  @ApiResponse({ status: 200, description: 'CSV file download' })
+  @ApiResponse({ status: 404, description: 'Promotion not found' })
+  async exportPromotionUsages(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+    @Res() response: Response,
+  ): Promise<void> {
+    const csv = await this.promotionUsageReportService.exportPromotionUsages(
+      id,
+      request.user.id,
+      getRequestInfo(request),
+    );
+    const buffer = Buffer.from(`\uFEFF${csv}`, 'utf8');
+
+    response.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    response.setHeader(
+      'Content-Disposition',
+      `attachment; filename="promotion-${id}-usages.csv"`,
+    );
+    response.setHeader('Content-Length', String(buffer.length));
+    response.setHeader('Cache-Control', 'private, no-store');
+    response.send(buffer);
   }
 
   @Patch(':id')
@@ -107,7 +215,7 @@ export class PromotionsController {
     );
   }
 
-  @Patch(':id/activate')
+  @Post(':id/activate')
   @RequirePermissions('promotions.activate')
   @ResponseMessage('Promotion activated successfully.')
   @ApiOperation({ summary: 'Activate a promotion' })
@@ -128,7 +236,7 @@ export class PromotionsController {
     );
   }
 
-  @Patch(':id/disable')
+  @Post(':id/disable')
   @RequirePermissions('promotions.disable')
   @ResponseMessage('Promotion disabled successfully.')
   @ApiOperation({ summary: 'Disable a promotion' })
