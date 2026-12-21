@@ -33,6 +33,7 @@ import { DataScopeService } from '../permissions/data-scope.service.js';
 import { DataScope } from '../permissions/enums/data-scope.enum.js';
 import { getAcademyToday } from '../batches/utils/academy-date.util.js';
 import type { AuditRequestInfo } from '../../common/request-info.js';
+import { EnrollmentStatusHistory } from '../enrollments/entities/enrollment-status-history.entity.js';
 
 import { CreatePaymentDto } from './dto/create-payment.dto.js';
 import { QueryPaymentDto } from './dto/query-payment.dto.js';
@@ -1522,6 +1523,44 @@ export class PaymentsService {
       // Only a signed provider confirmation can consume the reserved slot.
       if (enrollment) {
         await this.applyPromotionUsageForEnrollment(manager, enrollment.id, requestInfo);
+      }
+
+      // Confirm the enrollment when its payment succeeds. A pending payment
+      // that is verified transitions the enrollment to CONFIRMED so the guest
+      // can see their registration as paid.
+      if (
+        enrollment &&
+        enrollment.status === EnrollmentStatus.PENDING
+      ) {
+        const oldStatus = enrollment.status;
+        enrollment.status = EnrollmentStatus.CONFIRMED;
+        enrollment.confirmedAt = new Date();
+
+        await manager.getRepository(Enrollment).save(enrollment);
+
+        await manager.getRepository(EnrollmentStatusHistory).save(
+          manager.getRepository(EnrollmentStatusHistory).create({
+            enrollmentId: enrollment.id,
+            oldStatus,
+            newStatus: EnrollmentStatus.CONFIRMED,
+            changedBy: null,
+            reason: 'Payment verified; enrollment confirmed.',
+          }),
+        );
+
+        await this.auditLogsService.record(
+          {
+            actorUserId: null,
+            action: 'enrollment.confirmed_after_payment',
+            entityType: 'ENROLLMENT',
+            entityId: enrollment.id,
+            description: `Enrollment ${enrollment.enrollmentNumber} confirmed after verified payment ${payment.paymentNumber}.`,
+            oldValues: { status: oldStatus },
+            newValues: { status: enrollment.status, confirmedAt: enrollment.confirmedAt },
+            ...requestInfo,
+          },
+          manager,
+        );
       }
 
       return payment;

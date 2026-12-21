@@ -78,6 +78,6 @@ import { PromotionsModule } from '../promotions/promotions.module.js';
     PaymentWebhookService,
     BakongQrService,
   ],
-  exports: [PaymentsService, RefundsService],
+  exports: [PaymentsService, RefundsService, BakongQrService, AbaPaywayGatewayService, PaywayHashService],
 })
 export class PaymentsModule {}

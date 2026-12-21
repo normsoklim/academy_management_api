@@ -76,7 +76,9 @@ const modules: Record<string, string[]> = {
 
   learning: ['create', 'read', 'update', 'delete'],
 
-  certificates: ['create', 'read', 'revoke'],
+  certificates: ['read', 'issue', 'revoke', 'download'],
+
+  'certificates.requests': ['create', 'read', 'approve', 'reject'],
 
   settings: ['read', 'update'],
 
@@ -121,6 +123,36 @@ const explicitPermissions: Array<{
     name: 'Export Promotion Usage',
     module: 'promotions',
     description: 'Export promotion usage history as CSV',
+  },
+  {
+    code: 'certificates.templates.read',
+    name: 'View Certificate Templates',
+    module: 'certificates.templates',
+    description: 'View certificate templates',
+  },
+  {
+    code: 'certificates.templates.manage',
+    name: 'Manage Certificate Templates',
+    module: 'certificates.templates',
+    description: 'Create and update certificate templates',
+  },
+  {
+    code: 'certificates.reports.read',
+    name: 'View Certificate Reports',
+    module: 'certificates.reports',
+    description: 'View certificate reports and statistics',
+  },
+  {
+    code: 'certificates.read.own',
+    name: 'View Own Certificates',
+    module: 'certificates',
+    description: 'View and download own certificates as a student',
+  },
+  {
+    code: 'certificates.download.own',
+    name: 'Download Own Certificates',
+    module: 'certificates',
+    description: 'Download own certificate PDFs as a student',
   },
 ];
 

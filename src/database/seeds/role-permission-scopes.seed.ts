@@ -27,6 +27,7 @@ const scopePolicies: Record<string, Record<string, DataScope>> = {
     'subscriptions.*': DataScope.ALL,
     'payments.*': DataScope.OWN,
     'invoices.*': DataScope.ALL,
+    'certificates.*': DataScope.ALL,
   },
 
   TRAINER: {

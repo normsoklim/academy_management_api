@@ -43,6 +43,9 @@ import { PromotionCourse } from '../modules/promotions/entities/promotion-course
 import { PromotionCategory } from '../modules/promotions/entities/promotion-category.entity.js';
 import { PromotionBatch } from '../modules/promotions/entities/promotion-batch.entity.js';
 import { EnrollmentDiscountSnapshot } from '../modules/promotions/entities/enrollment-discount-snapshot.entity.js';
+import { Certificate } from '../modules/certificates/entities/certificate.entity.js';
+import { CertificateStatusHistory } from '../modules/certificates/entities/certificate-status-history.entity.js';
+import { CertificateTemplate } from '../modules/certificates/entities/certificate-template.entity.js';
 
 export default new DataSource({
   type: 'postgres',
@@ -106,6 +109,9 @@ export default new DataSource({
     PromotionCategory,
     PromotionBatch,
     EnrollmentDiscountSnapshot,
+    Certificate,
+    CertificateStatusHistory,
+    CertificateTemplate,
   ],
   migrations: ['src/database/migrations/*{.ts,.js}'],
 

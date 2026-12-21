@@ -26,6 +26,7 @@ import { ReceiptsModule } from './modules/receipts/receipts.module.js';
 import { MembershipsModule } from './modules/memberships/memberships.module.js';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module.js';
 import { PromotionsModule } from './modules/promotions/promotions.module.js';
+import { CertificatesModule } from './modules/certificates/certificates.module.js';
 import { PublicModule } from './modules/public/public.module.js';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware.js';
 
@@ -60,6 +61,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
     MembershipsModule,
     SubscriptionsModule,
     PromotionsModule,
+    CertificatesModule,
     PublicModule,
   ],
   controllers: [AppController],
