@@ -28,6 +28,7 @@ import { SubscriptionsModule } from './modules/subscriptions/subscriptions.modul
 import { PromotionsModule } from './modules/promotions/promotions.module.js';
 import { CertificatesModule } from './modules/certificates/certificates.module.js';
 import { PublicModule } from './modules/public/public.module.js';
+import { LmsModule } from './modules/lms/lms.module.js';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware.js';
 
 
@@ -63,6 +64,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
     PromotionsModule,
     CertificatesModule,
     PublicModule,
+    LmsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

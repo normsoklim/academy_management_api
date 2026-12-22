@@ -19,6 +19,8 @@ import {
 
 import { StudentCertificatesService } from './services/student-certificates.service.js';
 import { PdfService } from '../../common/documents/pdf.service.js';
+import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
+import { getRequestInfo } from '../../common/request-info.js';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from '../permissions/guards/permissions.guard.js';
@@ -41,6 +43,7 @@ export class StudentCertificatesController {
   constructor(
     private readonly studentCertificatesService: StudentCertificatesService,
     private readonly pdfService: PdfService,
+    private readonly auditLogsService: AuditLogsService,
   ) {}
 
   @Get()
@@ -79,7 +82,7 @@ export class StudentCertificatesController {
   @ApiResponse({ status: 404, description: 'Certificate or PDF not found' })
   async downloadMyCertificate(
     @Req() request: AuthenticatedRequest,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id') id: string,
     @Res() response: Response,
   ): Promise<void> {
     const { pdfUrl } =
@@ -93,6 +96,20 @@ export class StudentCertificatesController {
     if (!buffer) {
       throw new NotFoundException('PDF not found.');
     }
+
+    // Record PDF download audit
+    await this.auditLogsService.record({
+      actorUserId: request.user.id,
+      action: 'CERTIFICATE_DOWNLOADED',
+      entityType: 'CERTIFICATE',
+      entityId: id,
+      description: `Certificate PDF downloaded by student.`,
+      metadata: {
+        certificateId: id,
+        module: 'CERTIFICATES',
+      },
+      ...getRequestInfo(request),
+    });
 
     response.setHeader('Content-Type', 'application/pdf');
     response.setHeader(

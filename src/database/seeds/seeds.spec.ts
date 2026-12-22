@@ -92,10 +92,10 @@ describe('database seeds', () => {
     await seedPermissions(manager);
     await seedPermissions(manager);
 
-    expect(repository.save).toHaveBeenCalledTimes(115);
-    expect(rows).toHaveLength(115);
+    expect(repository.save).toHaveBeenCalledTimes(127);
+    expect(rows).toHaveLength(127);
     expect(new Set(rows.map((permission) => permission.code)).size).toBe(
-      115,
+      127,
     );
 
     const createStudent = rows.find(
@@ -181,7 +181,7 @@ describe('database seeds', () => {
     await seedRolePermissions(manager);
 
     expect(rolePermissionRepository.save).toHaveBeenCalledTimes(1);
-    expect(rolePermissionRows).toHaveLength(340);
+    expect(rolePermissionRows).toHaveLength(382);
 
     const codesFor = (roleCode: string): string[] => {
       const role = roleRows.find((item) => item.code === roleCode);
@@ -199,7 +199,7 @@ describe('database seeds', () => {
       return permissionCodes.sort((a, b) => a.localeCompare(b));
     };
 
-    expect(codesFor('SUPER_ADMIN')).toHaveLength(115);
+    expect(codesFor('SUPER_ADMIN')).toHaveLength(127);
     expect(codesFor('SUPER_ADMIN')).toContain('audit_logs.read');
     expect(codesFor('SUPER_ADMIN')).toContain('enrollments.change_status');
     expect(codesFor('SUPER_ADMIN')).toContain('invoices.void');
@@ -212,7 +212,7 @@ describe('database seeds', () => {
     expect(codesFor('SUPER_ADMIN')).toContain('promotions.usage.export');
     expect(codesFor('SUPER_ADMIN')).toContain('promotions.create');
     expect(codesFor('SUPER_ADMIN')).toContain('promotions.activate');
-    expect(codesFor('ADMIN')).toHaveLength(101);
+    expect(codesFor('ADMIN')).toHaveLength(113);
     expect(codesFor('ADMIN')).toContain('subscription_plans.create');
     expect(codesFor('ADMIN')).toContain('subscriptions.manage');
     expect(codesFor('ADMIN')).toContain('audit_logs.read');
@@ -236,7 +236,7 @@ describe('database seeds', () => {
     expect(codesFor('ADMIN')).toContain('promotions.disable');
     expect(codesFor('ADMIN')).not.toContain('roles.read');
     expect(codesFor('ADMIN')).not.toContain('permissions.read');
-    expect(codesFor('ACADEMIC_MANAGER')).toHaveLength(62);
+    expect(codesFor('ACADEMIC_MANAGER')).toHaveLength(73);
     expect(codesFor('ACADEMIC_MANAGER')).not.toContain('audit_logs.read');
     expect(codesFor('ACADEMIC_MANAGER')).not.toContain('students.delete');
     expect(codesFor('ACADEMIC_MANAGER')).toContain('trainers.create');
@@ -265,7 +265,7 @@ describe('database seeds', () => {
     expect(codesFor('ACADEMIC_MANAGER')).not.toContain(
       'subscriptions.manage',
     );
-    expect(codesFor('TRAINER')).toHaveLength(14);
+    expect(codesFor('TRAINER')).toHaveLength(20);
     expect(codesFor('TRAINER')).toContain('trainers.read');
     expect(codesFor('TRAINER')).toContain('trainers.update');
     expect(codesFor('TRAINER')).not.toContain('trainers.delete');
@@ -304,7 +304,7 @@ describe('database seeds', () => {
     expect(codesFor('ACCOUNTANT')).toContain('subscriptions.retry_payment');
     expect(codesFor('ACCOUNTANT')).not.toContain('subscriptions.create');
     expect(codesFor('ACCOUNTANT')).not.toContain('subscriptions.cancel');
-    expect(codesFor('STUDENT')).toHaveLength(20);
+    expect(codesFor('STUDENT')).toHaveLength(21);
     expect(codesFor('STUDENT')).toContain('memberships.purchase');
     expect(codesFor('STUDENT')).toContain('memberships.cancel');
     expect(codesFor('STUDENT')).toContain('memberships.renew');

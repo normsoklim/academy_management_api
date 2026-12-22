@@ -76,6 +76,15 @@ const modules: Record<string, string[]> = {
 
   learning: ['create', 'read', 'update', 'delete'],
 
+  lms: [
+    'module.create',
+    'module.read',
+    'module.update',
+    'module.reorder',
+    'module.publish',
+    'module.archive',
+  ],
+
   certificates: ['read', 'issue', 'revoke', 'download'],
 
   'certificates.requests': ['create', 'read', 'approve', 'reject'],
@@ -153,6 +162,42 @@ const explicitPermissions: Array<{
     name: 'Download Own Certificates',
     module: 'certificates',
     description: 'Download own certificate PDFs as a student',
+  },
+  {
+    code: 'certificates.create',
+    name: 'Create Certificate Templates',
+    module: 'certificates',
+    description: 'Create certificate templates',
+  },
+  {
+    code: 'certificates.update',
+    name: 'Update Certificate Templates',
+    module: 'certificates',
+    description: 'Update active certificate templates',
+  },
+  {
+    code: 'certificates.delete',
+    name: 'Archive Certificate Templates',
+    module: 'certificates',
+    description: 'Archive or deactivate certificate templates',
+  },
+  {
+    code: 'certificates.eligibility.check',
+    name: 'Check Certificate Eligibility',
+    module: 'certificates',
+    description: 'Check student certificate eligibility',
+  },
+  {
+    code: 'certificates.verify',
+    name: 'Internal Certificate Verification',
+    module: 'certificates',
+    description: 'Perform internal authenticated certificate verification',
+  },
+  {
+    code: 'certificates.history.read',
+    name: 'View Certificate History',
+    module: 'certificates',
+    description: 'View certificate status change history',
   },
 ];
 

@@ -128,6 +128,13 @@ export class CertificatesService {
       queryBuilder.andWhere('certificate.studentId IN (SELECT id FROM students WHERE user_id = :userId)', { userId: actorUserId });
     }
 
+    if (scope === DataScope.ASSIGNED) {
+      // Trainer assigned-batch scope: only certificates for batches assigned to this trainer.
+      // The trainer-batch assignment relationship is not yet implemented in this codebase,
+      // so no certificates are returned until trainer-batch assignments exist.
+      queryBuilder.andWhere('1 = 0');
+    }
+
     const [data, total] = await queryBuilder
       .orderBy('certificate.createdAt', 'DESC')
       .limit(dto.limit ?? 10)
@@ -151,6 +158,10 @@ export class CertificatesService {
 
     if (scope === DataScope.OWN) {
       queryBuilder.andWhere('certificate.studentId IN (SELECT id FROM students WHERE user_id = :userId)', { userId: actorUserId });
+    }
+
+    if (scope === DataScope.ASSIGNED) {
+      queryBuilder.andWhere('1 = 0');
     }
 
     const certificate = await queryBuilder.getOne();

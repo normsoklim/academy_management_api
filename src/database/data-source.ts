@@ -46,6 +46,23 @@ import { EnrollmentDiscountSnapshot } from '../modules/promotions/entities/enrol
 import { Certificate } from '../modules/certificates/entities/certificate.entity.js';
 import { CertificateStatusHistory } from '../modules/certificates/entities/certificate-status-history.entity.js';
 import { CertificateTemplate } from '../modules/certificates/entities/certificate-template.entity.js';
+import { LearningModule } from '../modules/lms/entities/learning-module.entity.js';
+import { Lesson } from '../modules/lms/entities/lesson.entity.js';
+import { LearningMaterial } from '../modules/lms/entities/learning-material.entity.js';
+import { BatchLearningSetting } from '../modules/lms/entities/batch-learning-setting.entity.js';
+import { BatchLessonAvailability } from '../modules/lms/entities/batch-lesson-availability.entity.js';
+import { StudentLmsAccess } from '../modules/lms/entities/student-lms-access.entity.js';
+import { LessonProgress } from '../modules/lms/entities/lesson-progress.entity.js';
+import { Assignment } from '../modules/lms/entities/assignment.entity.js';
+import { BatchAssignmentSetting } from '../modules/lms/entities/batch-assignment-setting.entity.js';
+import { AssignmentSubmission } from '../modules/lms/entities/assignment-submission.entity.js';
+import { AssignmentSubmissionFile } from '../modules/lms/entities/assignment-submission-file.entity.js';
+import { Quiz } from '../modules/lms/entities/quiz.entity.js';
+import { BatchQuizSetting } from '../modules/lms/entities/batch-quiz-setting.entity.js';
+import { QuizQuestion } from '../modules/lms/entities/quiz-question.entity.js';
+import { QuizQuestionOption } from '../modules/lms/entities/quiz-question-option.entity.js';
+import { QuizAttempt } from '../modules/lms/entities/quiz-attempt.entity.js';
+import { QuizAnswer } from '../modules/lms/entities/quiz-answer.entity.js';
 
 export default new DataSource({
   type: 'postgres',
@@ -112,6 +129,23 @@ export default new DataSource({
     Certificate,
     CertificateStatusHistory,
     CertificateTemplate,
+    LearningModule,
+    Lesson,
+    LearningMaterial,
+    BatchLearningSetting,
+    BatchLessonAvailability,
+    StudentLmsAccess,
+    LessonProgress,
+    Assignment,
+    BatchAssignmentSetting,
+    AssignmentSubmission,
+    AssignmentSubmissionFile,
+    Quiz,
+    BatchQuizSetting,
+    QuizQuestion,
+    QuizQuestionOption,
+    QuizAttempt,
+    QuizAnswer,
   ],
   migrations: ['src/database/migrations/*{.ts,.js}'],
 

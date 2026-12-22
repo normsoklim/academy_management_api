@@ -1,0 +1,65 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+
+import { QuizAttempt } from './quiz-attempt.entity.js';
+import { QuizQuestion } from './quiz-question.entity.js';
+
+/**
+ * Answers submitted by students in a quiz attempt. `selected_option_ids`
+ * stores selected option UUIDs for objective questions.
+ */
+@Entity('quiz_answers')
+@Index('UQ_quiz_answers_attempt_id_question_id', ['attemptId', 'questionId'], {
+  unique: true,
+})
+@Index('IDX_quiz_answers_attempt_id', ['attemptId'])
+export class QuizAnswer {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ name: 'attempt_id', type: 'uuid' })
+  attemptId: string;
+
+  @ManyToOne(() => QuizAttempt, { nullable: false, onDelete: 'CASCADE' })
+  @JoinColumn({
+    name: 'attempt_id',
+    foreignKeyConstraintName: 'FK_quiz_answers_attempt_id',
+  })
+  attempt: QuizAttempt;
+
+  @Column({ name: 'question_id', type: 'uuid' })
+  questionId: string;
+
+  @ManyToOne(() => QuizQuestion, { nullable: false, onDelete: 'RESTRICT' })
+  @JoinColumn({
+    name: 'question_id',
+    foreignKeyConstraintName: 'FK_quiz_answers_question_id',
+  })
+  question: QuizQuestion;
+
+  @Column({ type: 'text', nullable: true })
+  answerText: string | null;
+
+  @Column({ name: 'selected_option_ids', type: 'jsonb', nullable: true })
+  selectedOptionIds: string[] | null;
+
+  @Column({ name: 'awarded_marks', type: 'numeric', precision: 8, scale: 2, nullable: true })
+  awardedMarks: string | null;
+
+  @Column({ name: 'is_correct', type: 'boolean', nullable: true })
+  isCorrect: boolean | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
+}

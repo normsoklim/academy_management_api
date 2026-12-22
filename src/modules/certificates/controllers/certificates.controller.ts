@@ -45,7 +45,7 @@ export class CertificatesController {
   constructor(private readonly certificatesService: CertificatesService) {}
 
   @Post('eligibility/check')
-  @RequirePermissions('certificates.issue')
+  @RequirePermissions('certificates.eligibility.check')
   @ResponseMessage('Eligibility checked.')
   @ApiOperation({ summary: 'Check student certificate eligibility' })
   @ApiResponse({ status: 200, description: 'Eligibility result' })
@@ -144,7 +144,7 @@ export class CertificatesController {
   }
 
   @Get(':id/history')
-  @RequirePermissions('certificates.read')
+  @RequirePermissions('certificates.history.read')
   @ResponseMessage('Certificate history.')
   @ApiOperation({ summary: 'Get certificate status change history' })
   @ApiResponse({ status: 200, description: 'Certificate history' })

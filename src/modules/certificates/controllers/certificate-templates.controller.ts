@@ -43,7 +43,7 @@ export class CertificateTemplatesController {
   ) {}
 
   @Post()
-  @RequirePermissions('certificates.templates.manage')
+  @RequirePermissions('certificates.create')
   @ResponseMessage('Certificate template created.')
   @ApiOperation({ summary: 'Create a certificate template' })
   @ApiResponse({ status: 201, description: 'Template created' })
@@ -77,7 +77,7 @@ export class CertificateTemplatesController {
   }
 
   @Patch(':id')
-  @RequirePermissions('certificates.templates.manage')
+  @RequirePermissions('certificates.update')
   @ResponseMessage('Template updated.')
   @ApiOperation({ summary: 'Update a certificate template' })
   @ApiResponse({ status: 200, description: 'Template updated' })
@@ -92,7 +92,7 @@ export class CertificateTemplatesController {
   }
 
   @Patch(':id/deactivate')
-  @RequirePermissions('certificates.templates.manage')
+  @RequirePermissions('certificates.delete')
   @ResponseMessage('Template deactivated.')
   @ApiOperation({ summary: 'Deactivate a certificate template' })
   @ApiResponse({ status: 200, description: 'Template deactivated' })
