@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 
 import { QuizQuestion } from './quiz-question.entity.js';
+import type { QuizQuestion as QuestionType } from './quiz-question.entity.js';
 
 /**
  * Answer options for objective questions. `isCorrect` is filtered out of
@@ -29,7 +30,7 @@ export class QuizQuestionOption {
     name: 'question_id',
     foreignKeyConstraintName: 'FK_quiz_question_options_question_id',
   })
-  question: QuizQuestion;
+  question: QuestionType;
 
   @Column({ name: 'option_text', type: 'text' })
   optionText: string;

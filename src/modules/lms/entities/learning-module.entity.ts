@@ -13,7 +13,7 @@ import {
 
 import { Course } from '../../courses/entities/course.entity.js';
 import { User } from '../../users/entities/user.entity.js';
-import { Lesson } from './lesson.entity.js';
+import type { Lesson } from './lesson.entity.js';
 import { LearningModuleStatus } from '../enums/learning-module-status.enum.js';
 
 /**
@@ -78,7 +78,7 @@ export class LearningModule {
   })
   updater: User | null;
 
-  @OneToMany(() => Lesson, (lesson) => lesson.module)
+  @OneToMany('Lesson', (lesson: Lesson) => lesson.module)
   lessons: Lesson[];
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })

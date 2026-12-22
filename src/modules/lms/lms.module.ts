@@ -8,6 +8,7 @@ import { BatchLearningSetting } from './entities/batch-learning-setting.entity.j
 import { BatchLessonAvailability } from './entities/batch-lesson-availability.entity.js';
 import { StudentLmsAccess } from './entities/student-lms-access.entity.js';
 import { LessonProgress } from './entities/lesson-progress.entity.js';
+import { LessonVideo } from './entities/lesson-video.entity.js';
 import { Assignment } from './entities/assignment.entity.js';
 import { BatchAssignmentSetting } from './entities/batch-assignment-setting.entity.js';
 import { AssignmentSubmission } from './entities/assignment-submission.entity.js';
@@ -25,12 +26,33 @@ import { Batch } from '../batches/entities/batch.entity.js';
 import { Enrollment } from '../enrollments/entities/enrollment.entity.js';
 import { Student } from '../students/entities/student.entity.js';
 import { User } from '../users/entities/user.entity.js';
+import { UserRole } from '../roles/entities/user-role.entity.js';
 
 import { LearningModulesController } from './controllers/learning-modules.controller.js';
 import { LearningModulesService } from './services/learning-modules.service.js';
+import { LessonsController } from './controllers/lessons.controller.js';
+import { LessonsService } from './services/lessons.service.js';
+import { LearningMaterialsController } from './controllers/learning-materials.controller.js';
+import { LearningMaterialsService } from './services/learning-materials.service.js';
+import { LearningMaterialStorageService } from './storage/learning-material-storage.service.js';
+import { LessonVideosController } from './controllers/lesson-videos.controller.js';
+import { LessonVideosService } from './services/lesson-videos.service.js';
+import { VideoPlaybackService } from './services/video-playback.service.js';
+import { R2VideoStorageService } from './storage/r2-video-storage.service.js';
+import { StudentLmsAccessController } from './controllers/student-lms-access.controller.js';
+import { StudentLmsAccessService } from './services/student-lms-access.service.js';
+import { LmsAccessValidationService } from './services/lms-access-validation.service.js';
+import { LearningProgressController } from './controllers/learning-progress.controller.js';
+import { LearningProgressService } from './services/learning-progress.service.js';
+import { LearningReportsController } from './controllers/learning-reports.controller.js';
+import { LearningReportsService } from './services/learning-reports.service.js';
 
 import { AuditLogsModule } from '../audit-logs/audit-logs.module.js';
 import { PermissionsModule } from '../permissions/permissions.module.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
+import { LmsNotificationsModule } from './notifications/lms-notifications.module.js';
+import { LmsAuthorizationModule } from './authorization/lms-authorization.module.js';
+import { LmsAuthorizationService } from './authorization/lms-authorization.service.js';
 
 @Module({
   imports: [
@@ -42,6 +64,7 @@ import { PermissionsModule } from '../permissions/permissions.module.js';
       BatchLessonAvailability,
       StudentLmsAccess,
       LessonProgress,
+      LessonVideo,
       Assignment,
       BatchAssignmentSetting,
       AssignmentSubmission,
@@ -58,12 +81,51 @@ import { PermissionsModule } from '../permissions/permissions.module.js';
       Enrollment,
       Student,
       User,
+      // UserRole is required so PermissionsGuard (which needs
+      // UserRoleRepository) can resolve its dependencies in this module.
+      UserRole,
     ]),
     forwardRef(() => AuditLogsModule),
     forwardRef(() => PermissionsModule),
+    NotificationsModule,
+    LmsNotificationsModule,
+    LmsAuthorizationModule,
   ],
-  controllers: [LearningModulesController],
-  providers: [LearningModulesService],
-  exports: [TypeOrmModule, LearningModulesService],
+  controllers: [
+    LearningModulesController,
+    LessonsController,
+    LearningMaterialsController,
+    LessonVideosController,
+    StudentLmsAccessController,
+    LearningProgressController,
+    LearningReportsController,
+  ],
+  providers: [
+    LearningModulesService,
+    LessonsService,
+    LearningMaterialsService,
+    LearningMaterialStorageService,
+    LessonVideosService,
+    VideoPlaybackService,
+    R2VideoStorageService,
+    StudentLmsAccessService,
+    LmsAccessValidationService,
+    LearningProgressService,
+    LearningReportsService,
+    LmsAuthorizationService,
+  ],
+  exports: [
+    TypeOrmModule,
+    LearningModulesService,
+    LessonsService,
+    LearningMaterialsService,
+    LessonVideosService,
+    VideoPlaybackService,
+    StudentLmsAccessService,
+    LmsAccessValidationService,
+    LearningProgressService,
+    LearningReportsService,
+    LmsAuthorizationService,
+  ],
 })
 export class LmsModule {}

@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 
 import { Quiz } from './quiz.entity.js';
+import type { Quiz as QuizType } from './quiz.entity.js';
 import { QuizQuestionOption } from './quiz-question-option.entity.js';
 import { QuizAnswer } from './quiz-answer.entity.js';
 import { QuizQuestionType } from '../enums/quiz-question-type.enum.js';
@@ -32,7 +33,7 @@ export class QuizQuestion {
     name: 'quiz_id',
     foreignKeyConstraintName: 'FK_quiz_questions_quiz_id',
   })
-  quiz: Quiz;
+  quiz: QuizType;
 
   @Column({ name: 'question_text', type: 'text' })
   questionText: string;

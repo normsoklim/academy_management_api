@@ -10,7 +10,9 @@ import {
 } from 'typeorm';
 
 import { QuizAttempt } from './quiz-attempt.entity.js';
+import type { QuizAttempt as AttemptType } from './quiz-attempt.entity.js';
 import { QuizQuestion } from './quiz-question.entity.js';
+import type { QuizQuestion as QuestionType } from './quiz-question.entity.js';
 
 /**
  * Answers submitted by students in a quiz attempt. `selected_option_ids`
@@ -33,7 +35,7 @@ export class QuizAnswer {
     name: 'attempt_id',
     foreignKeyConstraintName: 'FK_quiz_answers_attempt_id',
   })
-  attempt: QuizAttempt;
+  attempt: AttemptType;
 
   @Column({ name: 'question_id', type: 'uuid' })
   questionId: string;
@@ -43,7 +45,7 @@ export class QuizAnswer {
     name: 'question_id',
     foreignKeyConstraintName: 'FK_quiz_answers_question_id',
   })
-  question: QuizQuestion;
+  question: QuestionType;
 
   @Column({ type: 'text', nullable: true })
   answerText: string | null;

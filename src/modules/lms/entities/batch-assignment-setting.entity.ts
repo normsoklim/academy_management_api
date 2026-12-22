@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 
 import { Assignment } from './assignment.entity.js';
+import type { Assignment as AssignmentType } from './assignment.entity.js';
 import { Batch } from '../../batches/entities/batch.entity.js';
 
 /**
@@ -32,7 +33,7 @@ export class BatchAssignmentSetting {
     name: 'assignment_id',
     foreignKeyConstraintName: 'FK_batch_assignment_settings_assignment_id',
   })
-  assignment: Assignment;
+  assignment: AssignmentType;
 
   @Column({ name: 'batch_id', type: 'uuid' })
   batchId: string;

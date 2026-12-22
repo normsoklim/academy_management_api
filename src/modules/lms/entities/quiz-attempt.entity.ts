@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 
 import { Quiz } from './quiz.entity.js';
+import type { Quiz as QuizType } from './quiz.entity.js';
 import { StudentLmsAccess } from './student-lms-access.entity.js';
 import { QuizAnswer } from './quiz-answer.entity.js';
 import { QuizAttemptStatus } from '../enums/quiz-attempt-status.enum.js';
@@ -37,7 +38,7 @@ export class QuizAttempt {
     name: 'quiz_id',
     foreignKeyConstraintName: 'FK_quiz_attempts_quiz_id',
   })
-  quiz: Quiz;
+  quiz: QuizType;
 
   @Column({ name: 'student_lms_access_id', type: 'uuid' })
   studentLmsAccessId: string;

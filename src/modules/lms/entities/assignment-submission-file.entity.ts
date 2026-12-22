@@ -8,6 +8,7 @@ import {
 } from 'typeorm';
 
 import { AssignmentSubmission } from './assignment-submission.entity.js';
+import type { AssignmentSubmission as AssignmentSubmissionType } from './assignment-submission.entity.js';
 
 /**
  * File attachments belonging to a submission. Same private storage approach
@@ -27,7 +28,7 @@ export class AssignmentSubmissionFile {
     name: 'submission_id',
     foreignKeyConstraintName: 'FK_assignment_submission_files_submission_id',
   })
-  submission: AssignmentSubmission;
+  submission: AssignmentSubmissionType;
 
   @Column({ name: 'storage_key', type: 'text' })
   storageKey: string;

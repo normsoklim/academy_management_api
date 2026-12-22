@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 
 import { LearningModule } from '../entities/learning-module.entity.js';
 import { Lesson } from '../entities/lesson.entity.js';
@@ -18,6 +18,10 @@ import { AuditLogsService } from '../../audit-logs/audit-logs.service.js';
 import { DataScopeService } from '../../permissions/data-scope.service.js';
 import { DataScope } from '../../permissions/enums/data-scope.enum.js';
 import type { AuditRequestInfo } from '../../../common/request-info.js';
+import { LmsNotificationService } from '../notifications/services/lms-notification.service.js';
+import { LmsNotificationType } from '../notifications/enums/lms-notification-type.enum.js';
+import { StudentLmsAccess } from '../entities/student-lms-access.entity.js';
+import { StudentLmsAccessStatus } from '../enums/student-lms-access-status.enum.js';
 
 import { CreateLearningModuleDto } from '../dto/learning-modules/create-learning-module.dto.js';
 import { UpdateLearningModuleDto } from '../dto/learning-modules/update-learning-module.dto.js';
@@ -67,9 +71,13 @@ export class LearningModulesService {
     @InjectRepository(BatchTrainer)
     private readonly batchTrainerRepository: Repository<BatchTrainer>,
 
+    @InjectRepository(StudentLmsAccess)
+    private readonly studentLmsAccessRepository: Repository<StudentLmsAccess>,
+
     private readonly dataSource: DataSource,
     private readonly auditLogsService: AuditLogsService,
     private readonly dataScopeService: DataScopeService,
+    private readonly lmsNotificationService: LmsNotificationService,
   ) {}
 
   /**
@@ -491,6 +499,15 @@ export class LearningModulesService {
           manager,
         );
 
+        await this.notifyBatchStudents(
+          manager,
+          saved.courseId,
+          LmsNotificationType.LMS_MODULE_PUBLISHED,
+          'New module published',
+          `A new module "${saved.title}" is now available in your course.`,
+          { courseId: saved.courseId, moduleId: saved.id },
+        );
+
         return {
           message: 'Learning module published successfully.',
           data: saved,
@@ -564,6 +581,43 @@ export class LearningModulesService {
       }
 
       throw error;
+    }
+  }
+
+  private async notifyBatchStudents(
+    manager: EntityManager,
+    courseId: string,
+    type: LmsNotificationType,
+    title: string,
+    message: string,
+    metadata: Record<string, unknown>,
+  ) {
+    const accessRepository = manager.getRepository(StudentLmsAccess);
+
+    const accesses = await accessRepository.find({
+      where: {
+        status: StudentLmsAccessStatus.ACTIVE,
+        batch: {
+          courseId,
+        },
+      },
+      relations: {
+        student: true,
+      },
+    });
+
+    for (const access of accesses) {
+      await this.lmsNotificationService.publish(
+        {
+          recipientId: access.student.userId ?? access.studentId,
+          type,
+          title,
+          message,
+          entityType: 'LearningModule',
+          metadata,
+        },
+        manager,
+      );
     }
   }
 }

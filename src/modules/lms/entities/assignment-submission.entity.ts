@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 
 import { Assignment } from './assignment.entity.js';
+import type { Assignment as AssignmentType } from './assignment.entity.js';
 import { StudentLmsAccess } from './student-lms-access.entity.js';
 import { User } from '../../users/entities/user.entity.js';
 import { AssignmentSubmissionStatus } from '../enums/assignment-submission-status.enum.js';
@@ -40,7 +41,7 @@ export class AssignmentSubmission {
     name: 'assignment_id',
     foreignKeyConstraintName: 'FK_assignment_submissions_assignment_id',
   })
-  assignment: Assignment;
+  assignment: AssignmentType;
 
   @Column({ name: 'student_lms_access_id', type: 'uuid' })
   studentLmsAccessId: string;

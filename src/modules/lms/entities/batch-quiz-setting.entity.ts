@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 
 import { Quiz } from './quiz.entity.js';
+import type { Quiz as QuizType } from './quiz.entity.js';
 import { Batch } from '../../batches/entities/batch.entity.js';
 
 /**
@@ -32,7 +33,7 @@ export class BatchQuizSetting {
     name: 'quiz_id',
     foreignKeyConstraintName: 'FK_batch_quiz_settings_quiz_id',
   })
-  quiz: Quiz;
+  quiz: QuizType;
 
   @Column({ name: 'batch_id', type: 'uuid' })
   batchId: string;

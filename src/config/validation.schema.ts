@@ -91,4 +91,21 @@ export const validationSchema = Joi.object({
   BAKONG_CALLBACK_URL: Joi.string().uri().optional(),
   BAKONG_SUCCESS_URL: Joi.string().uri().optional(),
   BAKONG_CANCEL_URL: Joi.string().uri().optional(),
+
+  // Learning Material Storage (Cloudflare R2 / S3-compatible).
+  STORAGE_PROVIDER: Joi.string().optional(),
+  R2_ACCOUNT_ID: Joi.string().optional(),
+  R2_ACCESS_KEY_ID: Joi.string().optional(),
+  R2_SECRET_ACCESS_KEY: Joi.string().optional(),
+  R2_BUCKET_NAME: Joi.string().optional(),
+  R2_ENDPOINT: Joi.string().uri().optional(),
+  R2_REGION: Joi.string().default('auto'),
+
+  // Upload limits.
+  LMS_MAX_FILE_SIZE_MB: Joi.number().default(25),
+  LMS_ALLOWED_FILE_TYPES: Joi.string().optional(),
+
+  // Video upload limits.
+  LMS_MAX_VIDEO_SIZE_MB: Joi.number().default(500),
+  LMS_ALLOWED_VIDEO_TYPES: Joi.string().optional(),
 });
