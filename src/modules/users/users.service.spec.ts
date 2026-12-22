@@ -1,10 +1,17 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
+import * as argon2 from 'argon2';
 import { DataSource } from 'typeorm';
 
 import { UsersService } from './users.service.js';
 import { UsersRepository } from './repositories/users.repository.js';
 import { User, UserStatus } from './entities/user.entity.js';
+import { UserRole } from '../roles/entities/user-role.entity.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 
 const USER_ID = '3f1c2b4a-5d6e-4f70-8a91-b2c3d4e5f601';
@@ -21,6 +28,7 @@ function buildUser(overrides: Partial<User> = {}): User {
     phone: '+85512345678',
     status: UserStatus.ACTIVE,
     isEmailVerified: false,
+    mustChangePassword: false,
     lastLoginAt: null,
     emailVerificationCodeHash: null,
     emailVerificationExpiresAt: null,
@@ -48,10 +56,15 @@ describe('UsersService', () => {
     findByEmail: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
     softDelete: ReturnType<typeof vi.fn>;
+    findByIdForAuth: ReturnType<typeof vi.fn>;
+    completePasswordChange: ReturnType<typeof vi.fn>;
   };
   let userRepository: {
     findOne: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
+  };
+  let userRoleRepository: {
+    findOne: ReturnType<typeof vi.fn>;
   };
   let auditLogsService: { record: ReturnType<typeof vi.fn> };
 
@@ -63,10 +76,15 @@ describe('UsersService', () => {
       findByEmail: vi.fn(),
       update: vi.fn(),
       softDelete: vi.fn(),
+      findByIdForAuth: vi.fn(),
+      completePasswordChange: vi.fn(),
     };
     userRepository = {
       findOne: vi.fn(),
       update: vi.fn(),
+    };
+    userRoleRepository = {
+      findOne: vi.fn(),
     };
     auditLogsService = {
       record: vi.fn().mockResolvedValue(undefined),
@@ -86,6 +104,7 @@ describe('UsersService', () => {
       providers: [
         UsersService,
         { provide: UsersRepository, useValue: repository },
+        { provide: getRepositoryToken(UserRole), useValue: userRoleRepository },
         { provide: DataSource, useValue: dataSource },
         { provide: AuditLogsService, useValue: auditLogsService },
       ],
@@ -99,22 +118,60 @@ describe('UsersService', () => {
       firstName: 'Sok',
       lastName: 'Lim',
       email: 'soklim@example.com',
+      password: 'TemporaryPass123',
     };
 
-    it('creates a user when the email is free', async () => {
-      const user = buildUser();
+    beforeEach(() => {
+      userRoleRepository.findOne.mockResolvedValue({
+        id: 'super-admin-assignment',
+      });
+    });
+
+    it('creates a user when called by a Super Admin', async () => {
+      const user = buildUser({ mustChangePassword: true });
       repository.findByEmail.mockResolvedValue(null);
       repository.create.mockResolvedValue(user);
 
-      await expect(service.create(dto)).resolves.toBe(user);
+      await expect(service.create(dto, ACTOR_ID)).resolves.toBe(user);
+      expect(userRoleRepository.findOne).toHaveBeenCalledWith({
+        where: {
+          userId: ACTOR_ID,
+          role: { code: 'SUPER_ADMIN', isActive: true },
+        },
+      });
       expect(repository.findByEmail).toHaveBeenCalledWith(dto.email);
-      expect(repository.create).toHaveBeenCalledWith(dto);
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          firstName: dto.firstName,
+          lastName: dto.lastName,
+          email: dto.email,
+          passwordHash: expect.any(String),
+        }),
+      );
+
+      const createArgs = repository.create.mock.calls[0][0] as {
+        passwordHash: string;
+      };
+      expect(createArgs.passwordHash).not.toBe(dto.password);
+      await expect(
+        argon2.verify(createArgs.passwordHash, dto.password),
+      ).resolves.toBe(true);
+    });
+
+    it('rejects users who are not Super Admin', async () => {
+      userRoleRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.create(dto, ACTOR_ID)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(repository.findByEmail).not.toHaveBeenCalled();
+      expect(repository.create).not.toHaveBeenCalled();
     });
 
     it('rejects an email that is already registered', async () => {
       repository.findByEmail.mockResolvedValue(buildUser());
 
-      await expect(service.create(dto)).rejects.toBeInstanceOf(
+      await expect(service.create(dto, ACTOR_ID)).rejects.toBeInstanceOf(
         ConflictException,
       );
       expect(repository.create).not.toHaveBeenCalled();
@@ -124,7 +181,7 @@ describe('UsersService', () => {
       repository.findByEmail.mockResolvedValue(null);
       repository.create.mockRejectedValue({ code: '23505' });
 
-      await expect(service.create(dto)).rejects.toBeInstanceOf(
+      await expect(service.create(dto, ACTOR_ID)).rejects.toBeInstanceOf(
         ConflictException,
       );
     });
@@ -134,7 +191,7 @@ describe('UsersService', () => {
       repository.findByEmail.mockResolvedValue(null);
       repository.create.mockRejectedValue(error);
 
-      await expect(service.create(dto)).rejects.toBe(error);
+      await expect(service.create(dto, ACTOR_ID)).rejects.toBe(error);
     });
   });
 

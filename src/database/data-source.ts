@@ -63,6 +63,13 @@ import { QuizQuestion } from '../modules/lms/entities/quiz-question.entity.js';
 import { QuizQuestionOption } from '../modules/lms/entities/quiz-question-option.entity.js';
 import { QuizAttempt } from '../modules/lms/entities/quiz-attempt.entity.js';
 import { QuizAnswer } from '../modules/lms/entities/quiz-answer.entity.js';
+import { EventCategory } from '../modules/events/entities/event-category.entity.js';
+import { Event } from '../modules/events/entities/event.entity.js';
+import { EventSchedule } from '../modules/events/entities/event-schedule.entity.js';
+import { EventRegistration } from '../modules/events/entities/event-registration.entity.js';
+import { EventRegistrationStatusHistory } from '../modules/events/entities/event-registration-status-history.entity.js';
+import { EventInvitation } from '../modules/events/entities/event-invitation.entity.js';
+import { EventAnnouncement } from '../modules/events/entities/event-announcement.entity.js';
 
 export default new DataSource({
   type: 'postgres',
@@ -146,6 +153,13 @@ export default new DataSource({
     QuizQuestionOption,
     QuizAttempt,
     QuizAnswer,
+    EventCategory,
+    Event,
+    EventSchedule,
+    EventRegistration,
+    EventRegistrationStatusHistory,
+    EventInvitation,
+    EventAnnouncement,
   ],
   migrations: ['src/database/migrations/*{.ts,.js}'],
 

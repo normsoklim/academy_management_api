@@ -73,6 +73,12 @@ export class User {
   isEmailVerified: boolean;
 
   @Column({
+    type: 'boolean',
+    default: false,
+  })
+  mustChangePassword: boolean;
+
+  @Column({
     type: 'timestamp with time zone',
     nullable: true,
   })

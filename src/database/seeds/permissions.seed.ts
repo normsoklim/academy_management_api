@@ -36,7 +36,7 @@ const modules: Record<string, string[]> = {
     'manage_schedules',
   ],
 
-  schedules: ['create', 'read', 'update', 'delete'],
+  schedules: ['create', 'read', 'update', 'delete', 'reorder'],
 
   attendance: ['create', 'read', 'update', 'delete'],
 
@@ -70,7 +70,16 @@ const modules: Record<string, string[]> = {
 
   reports: ['read', 'export'],
 
-  events: ['create', 'read', 'update', 'delete'],
+  events: ['create', 'read', 'update', 'delete', 'publish', 'cancel', 'complete'],
+
+  event_categories: [
+    'create',
+    'read',
+    'update',
+    'activate',
+    'deactivate',
+    'delete',
+  ],
 
   notifications: ['create', 'read', 'update'],
 
@@ -231,6 +240,162 @@ const explicitPermissions: Array<{
     name: 'View Certificate History',
     module: 'certificates',
     description: 'View certificate status change history',
+  },
+  {
+    code: 'events.categories.create',
+    name: 'Create Event Categories',
+    module: 'events.categories',
+    description: 'Create new event categories',
+  },
+  {
+    code: 'events.categories.read',
+    name: 'Read Event Categories',
+    module: 'events.categories',
+    description: 'View event categories',
+  },
+  {
+    code: 'events.categories.update',
+    name: 'Update Event Categories',
+    module: 'events.categories',
+    description: 'Update event category information',
+  },
+  {
+    code: 'events.categories.activate',
+    name: 'Activate Event Categories',
+    module: 'events.categories',
+    description: 'Activate event categories',
+  },
+  {
+    code: 'events.categories.deactivate',
+    name: 'Deactivate Event Categories',
+    module: 'events.categories',
+    description: 'Deactivate event categories',
+  },
+  {
+    code: 'events.categories.delete',
+    name: 'Delete Event Categories',
+    module: 'events.categories',
+    description: 'Soft-delete event categories',
+  },
+  {
+    code: 'events.registrations.create',
+    name: 'Create Event Registrations',
+    module: 'events.registrations',
+    description: 'Register for an event',
+  },
+  {
+    code: 'events.registrations.cancel',
+    name: 'Cancel Event Registrations',
+    module: 'events.registrations',
+    description: 'Cancel event registrations',
+  },
+  {
+    code: 'events.registrations.manage',
+    name: 'Manage Event Registrations',
+    module: 'events.registrations',
+    description: 'Manage all event registrations',
+  },
+  {
+    code: 'events.registrations.approve',
+    name: 'Approve Event Registrations',
+    module: 'events.registrations',
+    description: 'Approve event registrations',
+  },
+  {
+    code: 'events.registrations.reject',
+    name: 'Reject Event Registrations',
+    module: 'events.registrations',
+    description: 'Reject event registrations',
+  },
+  {
+    code: 'events.invitations.delete',
+    name: 'Delete Event Invitations',
+    module: 'events.invitations',
+    description: 'Soft-delete event invitations',
+  },
+  {
+    code: 'events.invitations.create',
+    name: 'Create Event Invitations',
+    module: 'events.invitations',
+    description: 'Create event invitations',
+  },
+  {
+    code: 'events.invitations.update',
+    name: 'Update Event Invitations',
+    module: 'events.invitations',
+    description: 'Update event invitations',
+  },
+  {
+    code: 'events.invitations.bulk_create',
+    name: 'Bulk Create Event Invitations',
+    module: 'events.invitations',
+    description: 'Send bulk invitations to event',
+  },
+  {
+    code: 'events.invitations.respond',
+    name: 'Respond to Event Invitations',
+    module: 'events.invitations',
+    description: 'Accept or decline event invitations',
+  },
+  {
+    code: 'events.announcements.read',
+    name: 'Read Event Announcements',
+    module: 'events.announcements',
+    description: 'View event announcements',
+  },
+  {
+    code: 'events.announcements.create',
+    name: 'Create Event Announcements',
+    module: 'events.announcements',
+    description: 'Create event announcements',
+  },
+  {
+    code: 'events.announcements.update',
+    name: 'Update Event Announcements',
+    module: 'events.announcements',
+    description: 'Update event announcements',
+  },
+  {
+    code: 'events.announcements.publish',
+    name: 'Publish Event Announcements',
+    module: 'events.announcements',
+    description: 'Publish event announcements',
+  },
+  {
+    code: 'events.announcements.archive',
+    name: 'Archive Event Announcements',
+    module: 'events.announcements',
+    description: 'Archive event announcements',
+  },
+  {
+    code: 'events.announcements.delete',
+    name: 'Delete Event Announcements',
+    module: 'events.announcements',
+    description: 'Soft-delete event announcements',
+  },
+  {
+    code: 'events.reports.read',
+    name: 'Read Event Reports',
+    module: 'events.reports',
+    description: 'View event reports and analytics',
+  },
+  {
+    code: 'events.reports.export',
+    name: 'Export Event Reports',
+    module: 'events.reports',
+    description: 'Export event reports as CSV or Excel',
+  },
+  {
+    code: 'events.notifications.read',
+    name: 'Read Event Notifications',
+    module: 'events.notifications',
+    description: 'View event notification records',
+  },
+  {
+    code: 'events.notifications.manage',
+    name: 'Manage Event Notifications',
+    module: 'events.notifications',
+    description: 'Manage event notification configuration',
   },
 ];
 

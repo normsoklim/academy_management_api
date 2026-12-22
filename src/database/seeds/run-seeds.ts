@@ -5,6 +5,7 @@ import { seedPermissions } from './permissions.seed.js';
 import { seedRolePermissions } from './role-permissions.seed.js';
 import { seedRolePermissionScopes } from './role-permission-scopes.seed.js';
 import { seedRoles } from './roles.seed.js';
+import { seedEventRolePermissions } from '../../modules/events/authorization/events-permissions.seed.js';
 
 async function runSeeds(): Promise<void> {
   try {
@@ -16,6 +17,7 @@ async function runSeeds(): Promise<void> {
       await seedRoles(manager);
       await seedPermissions(manager);
       await seedRolePermissions(manager);
+      await seedEventRolePermissions(manager);
       await seedRolePermissionScopes(manager);
     });
 

@@ -24,6 +24,7 @@ function buildUser(overrides: Partial<User> = {}): User {
     phone: null,
     status: UserStatus.INACTIVE,
     isEmailVerified: false,
+    mustChangePassword: false,
     lastLoginAt: null,
     emailVerificationCodeHash: null,
     emailVerificationExpiresAt: null,

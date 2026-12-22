@@ -1,0 +1,6 @@
+export enum EventAnnouncementAudience {
+  ALL_REGISTERED = 'ALL_REGISTERED',
+  APPROVED = 'APPROVED',
+  WAITLISTED = 'WAITLISTED',
+  INVITED = 'INVITED',
+}

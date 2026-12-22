@@ -41,11 +41,22 @@ export class UsersController {
 
   @Post()
   @ResponseMessage('User created successfully.')
-  @ApiOperation({ summary: 'Create a user' })
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Create a user (Super Admin only)',
+    description:
+      'Creates an account with a temporary password. The user must change this password on first login.',
+  })
   @ApiResponse({ status: 201, description: 'User created successfully' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid token' })
+  @ApiResponse({ status: 403, description: 'Only Super Admin can create users' })
   @ApiResponse({ status: 409, description: 'Email is already registered' })
-  create(@Body() data: CreateUserDto): Promise<User> {
-    return this.usersService.create(data);
+  create(
+    @Body() data: CreateUserDto,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<User> {
+    return this.usersService.create(data, request.user.id);
   }
 
   @Get()

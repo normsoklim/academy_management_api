@@ -26,8 +26,10 @@ import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
 import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { AllowPasswordChangeRequired } from './decorators/allow-password-change-required.decorator.js';
 import { GoogleAuthGuard } from './guards/google-auth.guard.js';
 import type { OAuthFailureRequest } from './guards/google-auth.guard.js';
 import { describeOAuthError } from './oauth-error.js';
@@ -116,6 +118,27 @@ export class AuthController {
     return this.authService.login(dto, getRequestInfo(request));
   }
 
+  @UseGuards(JwtAuthGuard)
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  @AllowPasswordChangeRequired()
+  @ResponseMessage('Password changed successfully.')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Change the authenticated user password' })
+  @ApiResponse({ status: 200, description: 'Password changed successfully' })
+  @ApiResponse({ status: 400, description: 'New password matches current password' })
+  @ApiResponse({ status: 401, description: 'Missing token or wrong current password' })
+  changePassword(
+    @Body() dto: ChangePasswordDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.authService.changePassword(
+      request.user.id,
+      dto,
+      getRequestInfo(request),
+    );
+  }
+
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Token refreshed successfully.')
@@ -137,6 +160,7 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @Get('me')
+  @AllowPasswordChangeRequired()
   @ResponseMessage('Profile retrieved successfully.')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get the authenticated user' })

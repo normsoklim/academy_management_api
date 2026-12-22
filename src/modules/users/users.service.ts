@@ -1,9 +1,12 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import * as argon2 from 'argon2';
+import { DataSource, Repository } from 'typeorm';
 
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
@@ -15,6 +18,7 @@ import {
   UsersRepository,
 } from './repositories/users.repository.js';
 import { User, UserStatus } from './entities/user.entity.js';
+import { UserRole } from '../roles/entities/user-role.entity.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import type { AuditRequestInfo } from '../../common/request-info.js';
 
@@ -34,9 +38,27 @@ function isUniqueViolation(error: unknown): boolean {
 export class UsersService {
   constructor(
     private readonly usersRepository: UsersRepository,
+    @InjectRepository(UserRole)
+    private readonly userRoleRepository: Repository<UserRole>,
     private readonly dataSource: DataSource,
     private readonly auditLogsService: AuditLogsService,
   ) {}
+
+  private async assertSuperAdmin(actorUserId: string): Promise<void> {
+    const assignment = await this.userRoleRepository.findOne({
+      where: {
+        userId: actorUserId,
+        role: {
+          code: 'SUPER_ADMIN',
+          isActive: true,
+        },
+      },
+    });
+
+    if (!assignment) {
+      throw new ForbiddenException('Only Super Admin can create users');
+    }
+  }
 
   private snapshotUser(user: User): Record<string, unknown> {
     return {
@@ -48,15 +70,32 @@ export class UsersService {
     };
   }
 
-  async create(data: CreateUserDto): Promise<User> {
-    const existingUser = await this.usersRepository.findByEmail(data.email);
+  /**
+   * Creates a user on behalf of a Super Admin. The account is immediately
+   * usable with the temporary password the Super Admin supplies, and the user
+   * must replace it on first login.
+   */
+  async create(data: CreateUserDto, actorUserId: string): Promise<User> {
+    await this.assertSuperAdmin(actorUserId);
+
+    const email = data.email.toLowerCase().trim();
+    const existingUser = await this.usersRepository.findByEmail(email);
 
     if (existingUser) {
       throw new ConflictException('Email is already registered');
     }
 
+    const passwordHash = await argon2.hash(data.password);
+
     try {
-      return await this.usersRepository.create(data);
+      return await this.usersRepository.create({
+        firstName: data.firstName,
+        lastName: data.lastName,
+        email,
+        phone: data.phone,
+        status: data.status,
+        passwordHash,
+      });
     } catch (error) {
       // Two requests could register the same email at nearly the same time.
       if (isUniqueViolation(error)) {
@@ -214,6 +253,24 @@ export class UsersService {
    */
   async findByGoogleId(googleId: string): Promise<User | null> {
     return this.usersRepository.findByGoogleId(googleId);
+  }
+
+  /**
+   * Finds a user by id including the password hash.
+   * Only password-change verification should call this.
+   */
+  async findByIdForAuth(id: string): Promise<User | null> {
+    return this.usersRepository.findByIdForAuth(id);
+  }
+
+  /**
+   * Stores a new password and clears the forced password-change flag.
+   */
+  async changePassword(
+    id: string,
+    passwordHash: string,
+  ): Promise<User | null> {
+    return this.usersRepository.completePasswordChange(id, passwordHash);
   }
 
   /**

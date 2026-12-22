@@ -30,6 +30,7 @@ import { CertificatesModule } from './modules/certificates/certificates.module.j
 import { PublicModule } from './modules/public/public.module.js';
 import { LmsModule } from './modules/lms/lms.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { EventsModule } from './modules/events/events.module.js';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware.js';
 
 
@@ -67,6 +68,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
     PublicModule,
     LmsModule,
     NotificationsModule,
+    EventsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

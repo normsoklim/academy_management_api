@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Logger,
   UnauthorizedException,
@@ -30,6 +31,7 @@ function buildUser(overrides: Partial<User> = {}): User {
     phone: null,
     status: UserStatus.INACTIVE,
     isEmailVerified: false,
+    mustChangePassword: false,
     lastLoginAt: null,
     emailVerificationCodeHash: null,
     emailVerificationExpiresAt: null,
@@ -65,6 +67,8 @@ describe('AuthService', () => {
     createOAuthUser: ReturnType<typeof vi.fn>;
     linkGoogleAccount: ReturnType<typeof vi.fn>;
     findById: ReturnType<typeof vi.fn>;
+    findByIdForAuth: ReturnType<typeof vi.fn>;
+    changePassword: ReturnType<typeof vi.fn>;
   };
   let otpService: {
     requestVerification: ReturnType<typeof vi.fn>;
@@ -101,6 +105,8 @@ describe('AuthService', () => {
       createOAuthUser: vi.fn(),
       linkGoogleAccount: vi.fn(),
       findById: vi.fn(),
+      findByIdForAuth: vi.fn(),
+      changePassword: vi.fn(),
     };
     otpService = {
       requestVerification: vi.fn().mockResolvedValue(undefined),
@@ -199,6 +205,7 @@ describe('AuthService', () => {
         lastName: 'Lim',
         email: 'test@example.com',
         status: UserStatus.INACTIVE,
+        mustChangePassword: false,
       });
     });
 
@@ -248,6 +255,7 @@ describe('AuthService', () => {
         ipAddress: '203.0.113.10',
       });
       expect(result.user.status).toBe(UserStatus.ACTIVE);
+      expect(result.user.mustChangePassword).toBe(false);
       expect(auditLogsService.record).toHaveBeenCalledWith({
         actorUserId: USER_ID,
         action: 'LOGIN_SUCCESS',
@@ -369,6 +377,117 @@ describe('AuthService', () => {
           metadata: { reason: 'ACCOUNT_INACTIVE' },
         }),
       );
+    });
+  });
+
+  describe('login with temporary password', () => {
+    const dto = { email: 'test@example.com', password: PASSWORD };
+
+    it('reports that the user must change their password', async () => {
+      const passwordHash = await argon2.hash(PASSWORD);
+      usersService.findByEmailForAuth.mockResolvedValue(
+        buildUser({
+          passwordHash,
+          status: UserStatus.ACTIVE,
+          isEmailVerified: true,
+          mustChangePassword: true,
+        }),
+      );
+      usersService.updateLastLogin.mockResolvedValue(undefined);
+
+      const result = await service.login(dto);
+
+      expect(result.accessToken).toBe('signed-token');
+      expect(result.user.mustChangePassword).toBe(true);
+    });
+  });
+
+  describe('changePassword', () => {
+    const dto = {
+      currentPassword: PASSWORD,
+      newPassword: 'NewStrongPassword123',
+    };
+
+    it('hashes the new password, clears the flag, revokes sessions, and audits', async () => {
+      const passwordHash = await argon2.hash(PASSWORD);
+      usersService.findByIdForAuth.mockResolvedValue(
+        buildUser({
+          passwordHash,
+          status: UserStatus.ACTIVE,
+          isEmailVerified: true,
+          mustChangePassword: true,
+        }),
+      );
+      usersService.changePassword.mockImplementation(
+        async (_id: string, newPasswordHash: string) =>
+          buildUser({
+            passwordHash: newPasswordHash,
+            status: UserStatus.ACTIVE,
+            isEmailVerified: true,
+            mustChangePassword: false,
+          }),
+      );
+
+      const result = await service.changePassword(USER_ID, dto, {
+        ipAddress: '203.0.113.10',
+        userAgent: 'vitest-agent',
+        requestId: 'request-1',
+      });
+
+      const changeArgs = usersService.changePassword.mock.calls[0] as [
+        string,
+        string,
+      ];
+      expect(changeArgs[0]).toBe(USER_ID);
+      expect(changeArgs[1]).not.toBe(dto.newPassword);
+      await expect(
+        argon2.verify(changeArgs[1], dto.newPassword),
+      ).resolves.toBe(true);
+      expect(refreshTokensRepository.revokeAllForUser).toHaveBeenCalledWith(
+        USER_ID,
+      );
+      expect(auditLogsService.record).toHaveBeenCalledWith({
+        actorUserId: USER_ID,
+        action: 'PASSWORD_CHANGED',
+        entityType: 'AUTHENTICATION',
+        entityId: USER_ID,
+        description: 'User changed their password.',
+        ipAddress: '203.0.113.10',
+        userAgent: 'vitest-agent',
+        requestId: 'request-1',
+      });
+      expect(result.message).toContain('Password changed successfully');
+    });
+
+    it('rejects an incorrect current password', async () => {
+      const passwordHash = await argon2.hash(PASSWORD);
+      usersService.findByIdForAuth.mockResolvedValue(
+        buildUser({ passwordHash }),
+      );
+
+      await expect(
+        service.changePassword(USER_ID, {
+          ...dto,
+          currentPassword: 'WrongPassword123',
+        }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(usersService.changePassword).not.toHaveBeenCalled();
+      expect(refreshTokensRepository.revokeAllForUser).not.toHaveBeenCalled();
+    });
+
+    it('rejects reusing the current password as the new password', async () => {
+      const passwordHash = await argon2.hash(PASSWORD);
+      usersService.findByIdForAuth.mockResolvedValue(
+        buildUser({ passwordHash }),
+      );
+
+      await expect(
+        service.changePassword(USER_ID, {
+          currentPassword: PASSWORD,
+          newPassword: PASSWORD,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(usersService.changePassword).not.toHaveBeenCalled();
     });
   });
 

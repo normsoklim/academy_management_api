@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -16,6 +17,7 @@ import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
 import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { OtpService } from './otp.service.js';
 import { RefreshTokensRepository } from './repositories/refresh-tokens.repository.js';
 import { GoogleProfile } from './strategies/google.strategy.js';
@@ -41,6 +43,7 @@ export interface AuthResponse {
     lastName: string;
     email: string;
     status: UserStatus;
+    mustChangePassword: boolean;
   };
 }
 
@@ -52,6 +55,7 @@ export interface RegisterResponse {
     lastName: string;
     email: string;
     status: UserStatus;
+    mustChangePassword: boolean;
   };
 }
 
@@ -262,6 +266,71 @@ export class AuthService {
   }
 
   /**
+   * Changes the authenticated user's password. Used both for voluntary
+   * changes and for the mandatory change after logging in with a temporary
+   * password supplied by a Super Admin.
+   */
+  async changePassword(
+    userId: string,
+    dto: ChangePasswordDto,
+    requestInfo: AuditRequestInfo = {},
+  ): Promise<{ message: string }> {
+    const user = await this.usersService.findByIdForAuth(userId);
+
+    if (!user || !user.passwordHash) {
+      throw new UnauthorizedException('Unable to change password');
+    }
+
+    const isCurrentPasswordValid = await argon2.verify(
+      user.passwordHash,
+      dto.currentPassword,
+    );
+
+    if (!isCurrentPasswordValid) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    if (dto.newPassword === dto.currentPassword) {
+      throw new BadRequestException(
+        'New password must be different from the current password',
+      );
+    }
+
+    const passwordHash = await argon2.hash(dto.newPassword);
+    const updated = await this.usersService.changePassword(
+      userId,
+      passwordHash,
+    );
+
+    if (!updated) {
+      throw new UnauthorizedException('Unable to change password');
+    }
+
+    try {
+      await this.refreshTokensRepository.revokeAllForUser(userId);
+    } catch (error) {
+      this.logger.error(
+        `Failed to revoke refresh tokens for user ${userId}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+
+    await this.recordAuthenticationEvent({
+      actorUserId: userId,
+      action: 'PASSWORD_CHANGED',
+      entityType: 'AUTHENTICATION',
+      entityId: userId,
+      description: 'User changed their password.',
+      ...requestInfo,
+    });
+
+    return {
+      message:
+        'Password changed successfully. Please log in again with your new password.',
+    };
+  }
+
+  /**
    * Handles a Google OAuth login. Creates the account on first sign-in and
    * links the Google identity to an existing email-matched account.
    */
@@ -448,6 +517,7 @@ export class AuthService {
       lastName: user.lastName,
       email: user.email,
       status: user.status,
+      mustChangePassword: user.mustChangePassword,
     };
   }
 

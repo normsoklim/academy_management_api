@@ -6,6 +6,7 @@ import {
   Length,
   Matches,
   MaxLength,
+  MinLength,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -38,4 +39,16 @@ export class CreateUserDto {
   @IsOptional()
   @IsEnum(UserStatus)
   status?: UserStatus;
+
+  @ApiProperty({
+    example: 'TemporaryPass123',
+    minLength: 8,
+    maxLength: 72,
+    description:
+      'Temporary password given to the user. The user must change it after the first login.',
+  })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  password: string;
 }

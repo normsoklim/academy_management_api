@@ -8,7 +8,7 @@ import { User } from '../../users/entities/user.entity.js';
 import { StudentLmsAccess } from '../entities/student-lms-access.entity.js';
 
 import { LmsAuthorizationService } from './lms-authorization.service.js';
-import { DataScopeService } from '../../permissions/data-scope.service.js';
+import { PermissionsModule } from '../../permissions/permissions.module.js';
 
 @Module({
   imports: [
@@ -19,8 +19,9 @@ import { DataScopeService } from '../../permissions/data-scope.service.js';
       User,
       StudentLmsAccess,
     ]),
+    PermissionsModule,
   ],
-  providers: [LmsAuthorizationService, DataScopeService],
-  exports: [LmsAuthorizationService, DataScopeService],
+  providers: [LmsAuthorizationService],
+  exports: [LmsAuthorizationService],
 })
 export class LmsAuthorizationModule {}

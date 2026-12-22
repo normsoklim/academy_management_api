@@ -394,6 +394,35 @@
         </div>
       </section>
 
+      <section id="view-change-password" class="card hidden">
+        <h2>Change your password</h2>
+        <p class="hint">
+          Your account was created with a temporary password. Please set a personal password
+          before continuing.
+        </p>
+        <div id="change-password-err" class="msg hidden"></div>
+        <form id="change-password-form">
+          <div class="form-grid">
+            <div class="field full">
+              <label for="change-current-password">Current password</label>
+              <input id="change-current-password" type="password" placeholder="Temporary password" autocomplete="current-password" required />
+            </div>
+            <div class="field full">
+              <label for="change-new-password">New password (min 8 characters)</label>
+              <input id="change-new-password" type="password" placeholder="New password" autocomplete="new-password" required />
+            </div>
+            <div class="field full">
+              <label for="change-confirm-password">Confirm new password</label>
+              <input id="change-confirm-password" type="password" placeholder="Confirm new password" autocomplete="new-password" required />
+            </div>
+          </div>
+          <div class="toolbar" style="margin-top:10px;">
+            <button id="btn-change-password" type="submit" class="primary">Change password</button>
+            <button id="btn-change-password-signout" type="button">Sign out</button>
+          </div>
+        </form>
+      </section>
+
       <section id="view-console" class="hidden">
         <div id="panel"></div>
       </section>
@@ -437,6 +466,13 @@
               label: 'Status',
               type: 'select',
               options: ['ACTIVE', 'INACTIVE', 'SUSPENDED', 'PENDING_VERIFICATION', 'VERIFIED'],
+            },
+            {
+              name: 'password',
+              label: 'Temporary password (min 8 chars)',
+              type: 'password',
+              req: true,
+              hint: 'The user must change this password after their first login.',
             },
           ],
           editFields: [
@@ -2446,6 +2482,19 @@
         elw.textContent = token ? 'token set' : 'not authenticated';
       }
 
+      function showChangePasswordView() {
+        document.getElementById('view-login').classList.add('hidden');
+        document.getElementById('view-console').classList.add('hidden');
+        document.getElementById('view-change-password').classList.remove('hidden');
+        document.getElementById('nav').innerHTML = '';
+      }
+
+      function showConsoleView() {
+        document.getElementById('view-login').classList.add('hidden');
+        document.getElementById('view-change-password').classList.add('hidden');
+        document.getElementById('view-console').classList.remove('hidden');
+      }
+
       async function login(email, password) {
         const errEl = document.getElementById('login-err') || document.getElementById('login-msg-inline');
         if (errEl) errEl.classList.add('hidden');
@@ -2457,12 +2506,24 @@
           if (!data || !data.accessToken) throw new Error('Login response missing accessToken');
           setTokens(data.accessToken, data.refreshToken || '');
           clearBanner();
-          document.getElementById('view-login').classList.add('hidden');
-          document.getElementById('view-console').classList.remove('hidden');
+          if (data.user && data.user.mustChangePassword) {
+            showChangePasswordView();
+            document.getElementById('change-password-err').classList.add('hidden');
+            document.getElementById('change-current-password').value = '';
+            document.getElementById('change-new-password').value = '';
+            document.getElementById('change-confirm-password').value = '';
+            document.getElementById('change-current-password').focus();
+            return;
+          }
+          showConsoleView();
           buildNav();
           renderModule(ORDER[0]);
         } catch (err) {
-          if (errEl) { errEl.textContent = err.message || String(err); errEl.classList.remove('hidden'); }
+          if (errEl) {
+            errEl.textContent = err.message || String(err);
+            errEl.className = 'msg';
+            errEl.classList.remove('hidden');
+          }
         }
       }
 
@@ -2477,6 +2538,7 @@
           }).catch(() => {});
         }
         document.getElementById('view-console').classList.add('hidden');
+        document.getElementById('view-change-password').classList.add('hidden');
         document.getElementById('view-login').classList.remove('hidden');
         document.getElementById('nav').innerHTML = '';
       }
@@ -2639,14 +2701,83 @@
           if (currentModule) renderModule(currentModule);
         });
 
+        const changeForm = document.getElementById('change-password-form');
+        const changeErr = document.getElementById('change-password-err');
+        const changeBtn = document.getElementById('btn-change-password');
+        const showChangeErr = (text) => {
+          changeErr.textContent = text || '';
+          changeErr.classList.toggle('hidden', !text);
+        };
+
+        document.getElementById('btn-change-password-signout').addEventListener('click', signOut);
+
+        changeForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          showChangeErr('');
+          const currentPassword = document.getElementById('change-current-password').value;
+          const newPassword = document.getElementById('change-new-password').value;
+          const confirmPassword = document.getElementById('change-confirm-password').value;
+          if (newPassword.length < 8) {
+            showChangeErr('The new password must be at least 8 characters.');
+            return;
+          }
+          if (newPassword !== confirmPassword) {
+            showChangeErr('The new password and confirmation do not match.');
+            return;
+          }
+          if (newPassword === currentPassword) {
+            showChangeErr('The new password must be different from the temporary password.');
+            return;
+          }
+          changeBtn.disabled = true;
+          changeBtn.textContent = 'Changing…';
+          try {
+            const data = await apiFetch('/auth/change-password', {
+              method: 'POST',
+              body: JSON.stringify({ currentPassword, newPassword }),
+            });
+            const email = document.getElementById('login-email').value.trim();
+            changeForm.reset();
+            signOut();
+            if (email) document.getElementById('login-email').value = email;
+            document.getElementById('login-password').value = '';
+            const inlineMsg = document.getElementById('login-msg-inline');
+            if (inlineMsg) {
+              inlineMsg.textContent = (data && data.message) || 'Password changed successfully. Please log in with your new password.';
+              inlineMsg.className = 'msg ok';
+            }
+            const loginErr = document.getElementById('login-err');
+            if (loginErr) {
+              loginErr.textContent = (data && data.message) || 'Password changed successfully. Please log in with your new password.';
+              loginErr.className = 'msg ok';
+            }
+          } catch (err) {
+            showChangeErr(err.message || String(err));
+          } finally {
+            changeBtn.disabled = false;
+            changeBtn.textContent = 'Change password';
+          }
+        });
+
         if (token) {
-          document.getElementById('view-login').classList.add('hidden');
-          document.getElementById('view-console').classList.remove('hidden');
-          buildNav();
-          renderModule(ORDER[0]);
+          (async () => {
+            try {
+              const me = await apiFetch('/auth/me');
+              if (me && me.mustChangePassword) {
+                showChangePasswordView();
+                return;
+              }
+            } catch (_) {
+              // Keep the existing behaviour when the session cannot be checked.
+            }
+            showConsoleView();
+            buildNav();
+            renderModule(ORDER[0]);
+          })();
         } else {
           document.getElementById('view-login').classList.remove('hidden');
           document.getElementById('view-console').classList.add('hidden');
+          document.getElementById('view-change-password').classList.add('hidden');
         }
       }
 

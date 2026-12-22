@@ -3,8 +3,16 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { User, UserStatus } from '../entities/user.entity.js';
-import { CreateUserDto } from '../dto/create-user.dto.js';
 import { UpdateUserDto } from '../dto/update-user.dto.js';
+
+export interface CreateManagedUserData {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  status?: UserStatus;
+  passwordHash: string;
+}
 
 export interface CreateUserWithPasswordData {
   firstName: string;
@@ -43,9 +51,31 @@ export class UsersRepository {
     private readonly userRepository: Repository<User>,
   ) {}
 
-  async create(data: CreateUserDto): Promise<User> {
-    const user = this.userRepository.create(data);
-    return this.userRepository.save(user);
+  /**
+   * Creates an account on behalf of a Super Admin with a temporary password.
+   * The account is active and email-verified so the user can log in directly,
+   * and is flagged to change the password on first login.
+   */
+  async create(data: CreateManagedUserData): Promise<User> {
+    const user = this.userRepository.create({
+      firstName: data.firstName,
+      lastName: data.lastName,
+      email: data.email.toLowerCase().trim(),
+      phone: data.phone ?? null,
+      status: data.status ?? UserStatus.ACTIVE,
+      passwordHash: data.passwordHash,
+      isEmailVerified: true,
+      mustChangePassword: true,
+    });
+
+    const saved = await this.userRepository.save(user);
+    const created = await this.findById(saved.id);
+
+    if (!created) {
+      throw new Error('Created user could not be loaded');
+    }
+
+    return created;
   }
 
   async createWithPassword(
@@ -129,6 +159,18 @@ export class UsersRepository {
       .getOne();
   }
 
+  /**
+   * Loads a user by id including the password hash. Only password-change
+   * verification should use this.
+   */
+  async findByIdForAuth(id: string): Promise<User | null> {
+    return this.userRepository
+      .createQueryBuilder('user')
+      .addSelect('user.passwordHash')
+      .where('user.id = :id', { id })
+      .getOne();
+  }
+
   async updateLastLogin(id: string, lastLoginAt: Date): Promise<void> {
     await this.userRepository.update(id, { lastLoginAt });
   }
@@ -187,12 +229,23 @@ export class UsersRepository {
   ): Promise<User | null> {
     await this.userRepository.update(id, {
       passwordHash,
+      mustChangePassword: false,
       passwordResetCodeHash: null,
       passwordResetExpiresAt: null,
       passwordResetAttempts: 0,
       passwordResetSentAt: null,
     });
     return this.findById(id);
+  }
+
+  /**
+   * Sets a new password and clears the forced password-change flag.
+   */
+  async completePasswordChange(
+    id: string,
+    passwordHash: string,
+  ): Promise<User | null> {
+    return this.completePasswordReset(id, passwordHash);
   }
 
   /**
