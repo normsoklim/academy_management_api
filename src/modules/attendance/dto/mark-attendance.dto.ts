@@ -24,7 +24,7 @@ class AttendanceRecordItem {
   @ApiPropertyOptional({ description: 'Actual student arrival time' })
   @IsOptional()
   @IsString()
-  arrivalTime: string | null;
+  arrivalTime?: string | null;
 
   @ApiPropertyOptional({
     description: 'Trainer remarks for this attendance record.',

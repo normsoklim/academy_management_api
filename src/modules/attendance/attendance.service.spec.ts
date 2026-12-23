@@ -229,6 +229,10 @@ describe('AttendanceService', () => {
           provide: getRepositoryToken(Batch),
           useValue: batchRepository,
         },
+        {
+          provide: getRepositoryToken(Enrollment),
+          useValue: enrollmentRepository,
+        },
         { provide: DataSource, useValue: dataSource },
         { provide: AuditLogsService, useValue: auditLogsService },
         { provide: DataScopeService, useValue: dataScopeService },
@@ -387,6 +391,254 @@ describe('AttendanceService', () => {
         }),
       );
       expect(result.session.id).toBe(SESSION_ID);
+    });
+
+    it('marks all unmarked students present with remarks', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const session = buildSession({ status: AttendanceSessionStatus.DRAFT });
+      sessionRepository.findOne.mockResolvedValue(session);
+
+      const unmarked = [buildRecord({ status: null, studentId: STUDENT_ID })];
+      recordRepository.find.mockResolvedValue(unmarked);
+      recordRepository.save.mockResolvedValue([]);
+      historyRepository.save.mockResolvedValue({});
+      auditLogsService.record.mockResolvedValue(undefined);
+
+      vi.mocked(recordRepository.createQueryBuilder).mockReturnValue(
+        buildQueryBuilderMock({ getManyAndCount: vi.fn().mockResolvedValue([unmarked, 1]) }),
+      );
+
+      await service.markAllPresent(
+        SESSION_ID,
+        ACTOR_ID,
+        {},
+        { remarks: 'Morning class' },
+      );
+
+      expect(recordRepository.save).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            studentId: STUDENT_ID,
+            status: AttendanceStatus.PRESENT,
+            remarks: 'Morning class',
+            markedBy: ACTOR_ID,
+          }),
+        ]),
+      );
+    });
+  });
+
+  describe('updateAttendanceRecord', () => {
+    it('updates a single record on a draft session and writes history', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const session = buildSession({ status: AttendanceSessionStatus.DRAFT });
+      sessionRepository.findOne.mockResolvedValue(session);
+
+      const record = buildRecord({ status: null, studentId: STUDENT_ID });
+      recordRepository.findOne.mockResolvedValue(record);
+      recordRepository.save.mockResolvedValue(record);
+      historyRepository.save.mockResolvedValue({});
+      auditLogsService.record.mockResolvedValue(undefined);
+
+      const dto = {
+        status: AttendanceStatus.LATE,
+        arrivalTime: '2026-12-23T08:30:00+07:00',
+        remarks: 'Late arrival',
+      };
+
+      const result = await service.updateAttendanceRecord(
+        SESSION_ID,
+        record.id,
+        dto as any,
+        ACTOR_ID,
+        {},
+      );
+
+      expect(record.status).toBe(AttendanceStatus.LATE);
+      expect(record.markedBy).toBe(ACTOR_ID);
+      expect(record.arrivalTime).toBeInstanceOf(Date);
+      expect(record.remarks).toBe('Late arrival');
+      expect(historyRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          previousStatus: null,
+          newStatus: AttendanceStatus.LATE,
+          actionType: AttendanceActionType.INDIVIDUAL_UPDATE,
+          changedBy: ACTOR_ID,
+        }),
+      );
+      expect(result.status).toBe(AttendanceStatus.LATE);
+      expect(result.message).toBe('Attendance updated successfully.');
+    });
+
+    it('rejects updating a record on a non-draft session', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const session = buildSession({ status: AttendanceSessionStatus.SUBMITTED });
+      sessionRepository.findOne.mockResolvedValue(session);
+
+      await expect(
+        service.updateAttendanceRecord(
+          SESSION_ID,
+          'r-1',
+          { status: AttendanceStatus.PRESENT } as any,
+          ACTOR_ID,
+          {},
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects invalid arrival time', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const session = buildSession({ status: AttendanceSessionStatus.DRAFT });
+      sessionRepository.findOne.mockResolvedValue(session);
+
+      const record = buildRecord({ status: null });
+      recordRepository.findOne.mockResolvedValue(record);
+
+      await expect(
+        service.updateAttendanceRecord(
+          SESSION_ID,
+          record.id,
+          { status: AttendanceStatus.PRESENT, arrivalTime: 'not-a-time' } as any,
+          ACTOR_ID,
+          {},
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('does not create history when status is unchanged', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const session = buildSession({ status: AttendanceSessionStatus.DRAFT });
+      sessionRepository.findOne.mockResolvedValue(session);
+
+      const record = buildRecord({ status: AttendanceStatus.PRESENT });
+      recordRepository.findOne.mockResolvedValue(record);
+      recordRepository.save.mockResolvedValue(record);
+      historyRepository.save.mockResolvedValue({});
+
+      await service.updateAttendanceRecord(
+        SESSION_ID,
+        record.id,
+        { status: AttendanceStatus.PRESENT, remarks: 'same' } as any,
+        ACTOR_ID,
+        {},
+      );
+
+      expect(historyRepository.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getReview', () => {
+    it('returns eligible student counts and unmarked records', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const session = buildSession({ status: AttendanceSessionStatus.DRAFT });
+      sessionRepository.findOne.mockResolvedValue(session);
+
+      enrollmentRepository.find.mockResolvedValue([
+        { studentId: STUDENT_ID },
+        { studentId: STUDENT_2_ID },
+      ]);
+      recordRepository.find.mockResolvedValue([
+        buildRecord({ studentId: STUDENT_ID, status: AttendanceStatus.PRESENT }),
+        buildRecord({ studentId: STUDENT_2_ID, status: null }),
+      ]);
+
+      const result = await service.getReview(SESSION_ID, ACTOR_ID);
+
+      expect(result.sessionId).toBe(SESSION_ID);
+      expect(result.sessionStatus).toBe(AttendanceSessionStatus.DRAFT);
+      expect(result.totalStudents).toBe(2);
+      expect(result.counts).toEqual({
+        present: 1,
+        absent: 0,
+        late: 0,
+        excused: 0,
+        unmarked: 1,
+      });
+      expect(result.readyForSubmission).toBe(false);
+      expect(result.missingRecords).toEqual([STUDENT_2_ID]);
+    });
+
+    it('reports readyForSubmission true when all students are marked', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const session = buildSession({ status: AttendanceSessionStatus.DRAFT });
+      sessionRepository.findOne.mockResolvedValue(session);
+
+      enrollmentRepository.find.mockResolvedValue([{ studentId: STUDENT_ID }]);
+      recordRepository.find.mockResolvedValue([
+        buildRecord({ studentId: STUDENT_ID, status: AttendanceStatus.PRESENT }),
+      ]);
+
+      const result = await service.getReview(SESSION_ID, ACTOR_ID);
+
+      expect(result.readyForSubmission).toBe(true);
+    });
+
+    it('reports not ready when session is not draft', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const session = buildSession({ status: AttendanceSessionStatus.SUBMITTED });
+      sessionRepository.findOne.mockResolvedValue(session);
+
+      enrollmentRepository.find.mockResolvedValue([]);
+      recordRepository.find.mockResolvedValue([]);
+
+      const result = await service.getReview(SESSION_ID, ACTOR_ID);
+
+      expect(result.readyForSubmission).toBe(false);
+    });
+  });
+
+  describe('lockSession', () => {
+    it('locks a submitted session and audits it', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const session = buildSession({ status: AttendanceSessionStatus.SUBMITTED });
+      sessionRepository.findOne.mockResolvedValue(session);
+      sessionRepository.save.mockImplementation(async (input: any) => input);
+      auditLogsService.record.mockResolvedValue(undefined);
+
+      const result = await service.lockSession(SESSION_ID, ACTOR_ID, {});
+
+      expect(result.status).toBe(AttendanceSessionStatus.LOCKED);
+      expect(result.lockedAt).toBeInstanceOf(Date);
+      expect(sessionRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: SESSION_ID,
+          status: AttendanceSessionStatus.LOCKED,
+        }),
+      );
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'ATTENDANCE_SESSION_LOCKED' }),
+        manager,
+      );
+    });
+
+    it('rejects locking a non-submitted session', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const session = buildSession({ status: AttendanceSessionStatus.DRAFT });
+      sessionRepository.findOne.mockResolvedValue(session);
+
+      await expect(
+        service.lockSession(SESSION_ID, ACTOR_ID, {}),
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 

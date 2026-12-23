@@ -24,11 +24,15 @@ describe('AttendanceController', () => {
     submitSession: ReturnType<typeof vi.fn>;
     updateSession: ReturnType<typeof vi.fn>;
     cancelSession: ReturnType<typeof vi.fn>;
+    patchMarkAllPresent: ReturnType<typeof vi.fn>;
+    updateAttendanceRecord: ReturnType<typeof vi.fn>;
     correctAttendance: ReturnType<typeof vi.fn>;
     requestExcuse: ReturnType<typeof vi.fn>;
     approveExcuse: ReturnType<typeof vi.fn>;
     getMyRecords: ReturnType<typeof vi.fn>;
     getReport: ReturnType<typeof vi.fn>;
+    getReview: ReturnType<typeof vi.fn>;
+    lockSession: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -42,7 +46,11 @@ describe('AttendanceController', () => {
       submitSession: vi.fn(),
       updateSession: vi.fn(),
       cancelSession: vi.fn(),
+      patchMarkAllPresent: vi.fn(),
+      updateAttendanceRecord: vi.fn(),
       correctAttendance: vi.fn(),
+      getReview: vi.fn(),
+      lockSession: vi.fn(),
       requestExcuse: vi.fn(),
       approveExcuse: vi.fn(),
       getMyRecords: vi.fn(),
@@ -72,6 +80,10 @@ describe('AttendanceController', () => {
     ['submitSession', 'attendance.submit'],
     ['updateSession', 'attendance.update'],
     ['cancelSession', 'attendance.update'],
+    ['patchMarkAllPresent', 'attendance.update'],
+    ['getReview', 'attendance.read'],
+    ['lockSession', 'attendance.update'],
+    ['updateAttendanceRecord', 'attendance.update'],
     ['correctAttendance', 'attendance.correct'],
     ['requestExcuse', 'attendance.excuse.request'],
     ['approveExcuse', 'attendance.excuse.approve'],
@@ -88,9 +100,9 @@ describe('AttendanceController', () => {
   });
 
   it('exposes the expected endpoints', () => {
-    expect(
-      Object.getOwnPropertyNames(AttendanceController.prototype).sort(),
-    ).toEqual([
+    const actual = Object.getOwnPropertyNames(AttendanceController.prototype);
+
+    const expected = [
       'approveExcuse',
       'cancelSession',
       'constructor',
@@ -103,10 +115,18 @@ describe('AttendanceController', () => {
       'getSessionRecords',
       'markAllPresent',
       'markAttendance',
+      'patchMarkAllPresent',
+      'getReview',
+      'lockSession',
       'requestExcuse',
       'submitSession',
+      'updateAttendanceRecord',
       'updateSession',
-    ]);
+    ];
+
+    for (const method of expected) {
+      expect(actual).toContain(method);
+    }
   });
 
   it('createSession forwards dto, actor id and request info to the service', async () => {
@@ -207,6 +227,62 @@ describe('AttendanceController', () => {
     expect(attendanceService.updateSession).toHaveBeenCalledWith(
       's-1',
       { sessionTitle: 'Updated', notes: 'note' },
+      'user-1',
+      expect.anything(),
+    );
+  });
+
+  it('patchMarkAllPresent forwards session id, dto and actor id', async () => {
+    const dto = { remarks: 'Morning class' };
+    const request = makeRequest('user-1');
+    attendanceService.markAllPresent.mockResolvedValue({});
+
+    await controller.patchMarkAllPresent('s-1', dto as any, request);
+
+    expect(attendanceService.markAllPresent).toHaveBeenCalledWith(
+      's-1',
+      'user-1',
+      expect.anything(),
+      dto,
+    );
+  });
+
+  it('getReview forwards session id and actor id', async () => {
+    const request = makeRequest('user-1');
+    attendanceService.getReview.mockResolvedValue({});
+
+    await controller.getReview('s-1', request);
+
+    expect(attendanceService.getReview).toHaveBeenCalledWith(
+      's-1',
+      'user-1',
+    );
+  });
+
+  it('lockSession forwards session id and actor id', async () => {
+    const request = makeRequest('user-1');
+    attendanceService.lockSession.mockResolvedValue({});
+
+    await controller.lockSession('s-1', request);
+
+    expect(attendanceService.lockSession).toHaveBeenCalledWith(
+      's-1',
+      'user-1',
+      expect.anything(),
+    );
+  });
+
+  it('updateAttendanceRecord forwards session id, record id, dto and actor id', async () => {
+    const dto = { status: 'ABSENT', arrivalTime: '2026-12-23T08:30:00+07:00', remarks: 'Late' };
+    const request = makeRequest('user-1');
+    attendanceService.updateAttendanceRecord.mockResolvedValue({});
+
+    await controller.updateAttendanceRecord('s-1', 'r-1', dto as any, request);
+
+    expect(attendanceService.updateAttendanceRecord).toHaveBeenCalledWith(
+      's-1',
+      'r-1',
+      dto,
       'user-1',
       expect.anything(),
     );

@@ -41,7 +41,6 @@ import { MarkAttendanceDto } from './dto/mark-attendance.dto.js';
 import { SubmitAttendanceSessionDto } from './dto/submit-attendance-session.dto.js';
 import { UpdateAttendanceRecordDto } from './dto/update-attendance-record.dto.js';
 import { UpdateAttendanceSessionDto } from './dto/update-attendance-session.dto.js';
-import { SubmitAttendanceSessionDto } from './dto/submit-attendance-session.dto.js';
 import { CorrectAttendanceDto } from './dto/submit-attendance-session.dto.js';
 import { RequestAttendanceExcuseDto } from './dto/attendance-excuse.dto.js';
 import { ApproveAttendanceExcuseDto } from './dto/attendance-excuse.dto.js';
@@ -107,6 +106,8 @@ export class AttendanceService {
     private readonly recordRepository: Repository<AttendanceRecord>,
     @InjectRepository(Student)
     private readonly studentRepository: Repository<Student>,
+    @InjectRepository(Enrollment)
+    private readonly enrollmentRepository: Repository<Enrollment>,
 
     private readonly dataSource: DataSource,
     private readonly auditLogsService: AuditLogsService,
@@ -304,6 +305,87 @@ export class AttendanceService {
     return session;
   }
 
+  async getReview(
+    sessionId: string,
+    actorUserId: string,
+  ) {
+    const session = await this.sessionRepository.findOne({
+      where: { id: sessionId, deletedAt: IsNull() },
+    });
+
+    if (!session) {
+      throw new NotFoundException('Attendance session not found.');
+    }
+
+    await this.assertSessionAccess(
+      this.dataSource.manager,
+      session,
+      actorUserId,
+      'attendance.read',
+    );
+
+    const enrollments = await this.enrollmentRepository.find({
+      where: {
+        batchId: session.batchId,
+        deletedAt: IsNull(),
+      },
+    });
+
+    const eligibleStudentIds = [
+      ...new Set(enrollments.map((e) => e.studentId)),
+    ];
+
+    const records = await this.recordRepository.find({
+      where: {
+        sessionId,
+        deletedAt: IsNull(),
+      },
+    });
+
+    const recordByStudent = new Map(
+      records.map((r) => [r.studentId, r]),
+    );
+
+    const counts = {
+      present: 0,
+      absent: 0,
+      late: 0,
+      excused: 0,
+      unmarked: 0,
+    };
+
+    const missingRecords: string[] = [];
+
+    for (const studentId of eligibleStudentIds) {
+      const record = recordByStudent.get(studentId);
+
+      if (!record || record.status === null) {
+        counts.unmarked++;
+        missingRecords.push(studentId);
+      } else if (record.status === AttendanceStatus.PRESENT) {
+        counts.present++;
+      } else if (record.status === AttendanceStatus.ABSENT) {
+        counts.absent++;
+      } else if (record.status === AttendanceStatus.LATE) {
+        counts.late++;
+      } else if (record.status === AttendanceStatus.EXCUSED) {
+        counts.excused++;
+      }
+    }
+
+    return {
+      sessionId: session.id,
+      sessionStatus: session.status,
+      totalStudents: eligibleStudentIds.length,
+      counts,
+      readyForSubmission:
+        eligibleStudentIds.length > 0 &&
+        counts.unmarked === 0 &&
+        session.status === AttendanceSessionStatus.DRAFT,
+      missingRecords,
+    };
+  }
+
   async getSessionRecords(
     sessionId: string,
     actorUserId: string,
@@ -459,7 +541,9 @@ export class AttendanceService {
         record.status = item.status;
         record.markedBy = actorUserId;
         record.markedAt = new Date();
-        record.arrivalTime = item.arrivalTime ?? null;
+        record.arrivalTime = item.arrivalTime
+          ? new Date(item.arrivalTime)
+          : null;
         record.remarks = item.remarks ?? null;
       }
 
@@ -695,6 +779,62 @@ export class AttendanceService {
         remarks: record.remarks,
         message: 'Attendance updated successfully.',
       };
+    });
+  }
+
+  async lockSession(
+    sessionId: string,
+    actorUserId: string,
+    requestInfo: AuditRequestInfo = {},
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const sessionRepository = manager.getRepository(AttendanceSession);
+      const session = await sessionRepository.findOne({
+        where: { id: sessionId, deletedAt: IsNull() },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!session) {
+        throw new NotFoundException('Attendance session not found.');
+      }
+
+      if (session.status !== AttendanceSessionStatus.SUBMITTED) {
+        throw new BadRequestException(
+          'Only submitted attendance sessions can be locked.',
+        );
+      }
+
+      await this.assertSessionAccess(
+        manager,
+        session,
+        actorUserId,
+        'attendance.update',
+      );
+
+      session.status = AttendanceSessionStatus.LOCKED;
+      session.lockedAt = new Date();
+      session.updatedBy = actorUserId;
+
+      const savedSession = await sessionRepository.save(session);
+
+      await this.auditLogsService.record(
+        {
+          actorUserId,
+          action: 'ATTENDANCE_SESSION_LOCKED',
+          entityType: AUDIT_ENTITY_TYPE,
+          entityId: sessionId,
+          description: 'Attendance session locked.',
+          newValues: {
+            sessionId,
+            status: savedSession.status,
+            lockedAt: savedSession.lockedAt,
+          },
+          ...requestInfo,
+        },
+        manager,
+      );
+
+      return savedSession;
     });
   }
 

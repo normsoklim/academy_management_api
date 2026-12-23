@@ -20,9 +20,11 @@ import type { Request } from 'express';
 
 import { AttendanceService } from './attendance.service.js';
 import { CreateAttendanceSessionDto } from './dto/create-attendance-session.dto.js';
-import { UpdateAttendanceSessionDto } from './dto/update-attendance-session.dto.js';
+import { MarkAllPresentDto } from './dto/mark-all-present.dto.js';
 import { MarkAttendanceDto } from './dto/mark-attendance.dto.js';
 import { SubmitAttendanceSessionDto } from './dto/submit-attendance-session.dto.js';
+import { UpdateAttendanceRecordDto } from './dto/update-attendance-record.dto.js';
+import { UpdateAttendanceSessionDto } from './dto/update-attendance-session.dto.js';
 import { CorrectAttendanceDto } from './dto/submit-attendance-session.dto.js';
 import { RequestAttendanceExcuseDto } from './dto/attendance-excuse.dto.js';
 import { ApproveAttendanceExcuseDto } from './dto/attendance-excuse.dto.js';
@@ -91,6 +93,19 @@ export class AttendanceController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.attendanceService.findOne(id, request.user.id);
+  }
+
+  @Get('sessions/:id/review')
+  @RequirePermissions('attendance.read')
+  @ResponseMessage('Attendance review retrieved.')
+  @ApiOperation({ summary: 'Review attendance before submission' })
+  @ApiResponse({ status: 200, description: 'Review summary' })
+  @ApiResponse({ status: 404, description: 'Session not found' })
+  getReview(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.getReview(id, request.user.id);
   }
 
   @Get('sessions/:id/records')
@@ -195,6 +210,24 @@ export class AttendanceController {
   ) {
     return this.attendanceService.submitSession(
       { ...dto, sessionId: id },
+      request.user.id,
+      getRequestInfo(request),
+    );
+  }
+
+  @Post('sessions/:id/lock')
+  @RequirePermissions('attendance.update')
+  @ResponseMessage('Attendance session locked.')
+  @ApiOperation({ summary: 'Lock a submitted attendance session' })
+  @ApiResponse({ status: 200, description: 'Session locked' })
+  @ApiResponse({ status: 400, description: 'Session not submitted' })
+  @ApiResponse({ status: 404, description: 'Session not found' })
+  lockSession(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.lockSession(
+      id,
       request.user.id,
       getRequestInfo(request),
     );
