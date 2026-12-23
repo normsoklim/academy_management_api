@@ -24,6 +24,9 @@ import { PermissionsModule } from '../permissions/permissions.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { RolesModule } from '../roles/roles.module.js';
 import { EventsAuthorizationService } from './authorization/events-authorization.service.js';
+import { UserRole } from '../roles/entities/user-role.entity.js';
+import { Role } from '../roles/entities/role.entity.js';
+import { Permission } from '../permissions/entities/permission.entity.js';
 
 @Module({
   imports: [
@@ -35,6 +38,9 @@ import { EventsAuthorizationService } from './authorization/events-authorization
       EventRegistrationStatusHistory,
       EventInvitation,
       EventAnnouncement,
+      UserRole,
+      Role,
+      Permission,
     ]),
     CategoriesModule,
     EventManagementModule,

@@ -397,7 +397,79 @@ const explicitPermissions: Array<{
     module: 'events.notifications',
     description: 'Manage event notification configuration',
   },
-];
+  {
+    code: 'reports.dashboard.read',
+    name: 'Read Dashboard Reports',
+    module: 'reports',
+    description: 'View management dashboard KPI overview',
+  },
+  {
+    code: 'reports.students.read',
+    name: 'Read Student Reports',
+    module: 'reports',
+    description: 'View student analytics and statistics',
+  },
+  {
+    code: 'reports.enrollments.read',
+    name: 'Read Enrollment Reports',
+    module: 'reports',
+    description: 'View enrollment analytics and statistics',
+  },
+  {
+    code: 'reports.revenue.read',
+    name: 'Read Revenue Reports',
+    module: 'reports',
+    description: 'View revenue and financial analytics',
+  },
+  {
+    code: 'reports.courses.read',
+    name: 'Read Course Reports',
+    module: 'reports',
+    description: 'View course performance analytics',
+  },
+  {
+    code: 'reports.memberships.read',
+    name: 'Read Membership Reports',
+    module: 'reports',
+    description: 'View membership analytics and statistics',
+  },
+  {
+    code: 'reports.certificates.read',
+    name: 'Read Certificate Reports',
+    module: 'reports',
+    description: 'View certificate analytics and statistics',
+  },
+  {
+    code: 'reports.lms.read',
+    name: 'Read LMS Reports',
+    module: 'reports',
+    description: 'View learning management system analytics',
+  },
+  {
+    code: 'reports.events.read',
+    name: 'Read Event Reports',
+    module: 'reports',
+    description: 'View event analytics and statistics',
+  },
+  {
+    code: 'reports.staff-trainers.read',
+    name: 'Read Staff and Trainer Reports',
+    module: 'reports',
+    description: 'View staff and trainer analytics and statistics',
+  },
+  {
+    code: 'reports.business-performance.read',
+    name: 'Read Business Performance Reports',
+    module: 'reports',
+    description: 'View combined business performance overview',
+  },
+  {
+    code: 'reports.exports.read',
+    name: 'Read Report Exports',
+    module: 'reports',
+    description: 'Export report data to CSV, Excel, or PDF',
+  },
+ ];
 
 function formatPermissionName(code: string): string {
   return code
