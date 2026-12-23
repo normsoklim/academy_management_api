@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { ExportsController } from './exports.controller.js';
 import { ReportExportService } from './services/report-export.service.js';
@@ -21,11 +22,17 @@ import { BusinessPerformanceModule } from '../business-performance/business-perf
 
 import { AuditLogsModule } from '../../audit-logs/audit-logs.module.js';
 import { PermissionsModule } from '../../permissions/permissions.module.js';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import { UserRole } from '../../roles/entities/user-role.entity.js';
 
 @Module({
   imports: [
+    TypeOrmModule.forFeature([
+      // UserRole is required so PermissionsGuard can resolve its
+      // dependencies in this module.
+      UserRole,
+    ]),
+    PermissionsModule,
+    AuditLogsModule,
     DashboardModule,
     StudentsReportModule,
     EnrollmentsReportModule,
@@ -38,8 +45,6 @@ import { UserRole } from '../../roles/entities/user-role.entity.js';
     StaffTrainersReportModule,
     BusinessPerformanceModule,
     AuditLogsModule,
-    TypeOrmModule.forFeature([UserRole]),
-    PermissionsModule,
   ],
   controllers: [ExportsController],
   providers: [

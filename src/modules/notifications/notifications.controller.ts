@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -13,6 +14,9 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 
 import { NotificationService } from './services/notification.service.js';
+import { NotificationChannel, NotificationCategory } from './common/enums/notification.enums.js';
+import { QueryNotificationsDto } from './notifications/dto/query-notifications.dto.js';
+import { UpdateNotificationPreferencesDto } from './preferences/dto/update-notification-preferences.dto.js';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from '../permissions/guards/permissions.guard.js';
@@ -38,14 +42,9 @@ export class NotificationsController {
   @ResponseMessage('Notifications retrieved successfully.')
   async findAll(
     @Req() request: AuthenticatedRequest,
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
+    @Query() query: QueryNotificationsDto,
   ) {
-    return this.notificationService.findAll(
-      request.user.id,
-      page ? Number(page) : 1,
-      limit ? Number(limit) : 20,
-    );
+    return this.notificationService.findAll(request.user.id, query);
   }
 
   @Get('unread-count')
@@ -53,6 +52,16 @@ export class NotificationsController {
   @ResponseMessage('Unread notification count retrieved successfully.')
   async getUnreadCount(@Req() request: AuthenticatedRequest) {
     return this.notificationService.getUnreadCount(request.user.id);
+  }
+
+  @Get(':id')
+  @RequirePermissions('notifications.read')
+  @ResponseMessage('Notification retrieved successfully.')
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.notificationService.findOne(request.user.id, id);
   }
 
   @Patch(':id/read')
@@ -72,6 +81,16 @@ export class NotificationsController {
     return this.notificationService.markAllAsRead(request.user.id);
   }
 
+  @Delete(':id')
+  @RequirePermissions('notifications.read')
+  @ResponseMessage('Notification hidden successfully.')
+  async hide(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.notificationService.hide(request.user.id, id);
+  }
+
   @Get('preferences')
   @RequirePermissions('notifications.read')
   @ResponseMessage('Notification preferences retrieved successfully.')
@@ -81,15 +100,11 @@ export class NotificationsController {
 
   @Patch('preferences')
   @RequirePermissions('notifications.update')
-  @ResponseMessage('Notification preference updated successfully.')
-  async updatePreference(
+  @ResponseMessage('Notification preferences updated successfully.')
+  async updatePreferences(
     @Req() request: AuthenticatedRequest,
-    @Body() body: { channel: string; enabled: boolean },
+    @Body() body: UpdateNotificationPreferencesDto,
   ) {
-    return this.notificationService.updatePreference(
-      request.user.id,
-      body.channel,
-      body.enabled,
-    );
+    return this.notificationService.updatePreferences(request.user.id, body);
   }
 }

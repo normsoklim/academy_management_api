@@ -1,71 +1,61 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
+  Entity,
   Index,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
 
 import {
   NotificationOutboxStatus,
-} from '../enums/notification-enums.js';
+} from '../common/enums/notification.enums.js';
 
 @Entity('notification_outbox')
-@Index('IDX_notification_outbox_status', ['status'])
-@Index('IDX_notification_outbox_created_at', ['createdAt'])
-@Index('IDX_notification_outbox_recipient_id', ['recipientId'])
+@Index(['status', 'nextRetryAt'])
+@Index(['createdAt'])
 export class NotificationOutbox {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'recipient_id', type: 'uuid' })
-  recipientId: string;
+  @Column({ name: 'event_key', type: 'varchar', length: 100 })
+  eventKey: string;
 
-  @Column({ type: 'varchar', length: 100 })
-  type: string;
+  @Column({ name: 'aggregate_type', type: 'varchar', length: 100 })
+  aggregateType: string;
 
-  @Column({ type: 'varchar', length: 200 })
-  title: string;
-
-  @Column({ type: 'text' })
-  message: string;
+  @Column({ name: 'aggregate_id', type: 'uuid' })
+  aggregateId: string;
 
   @Column({
-    type: 'enum',
-    enum: 'in_app,email',
-    enumName: 'notification_outbox_channel_enum',
+    name: 'idempotency_key',
+    type: 'varchar',
+    length: 255,
+    unique: true,
   })
-  channel: string;
+  idempotencyKey: string;
+
+  @Column({ type: 'jsonb' })
+  payload: Record<string, unknown>;
 
   @Column({
-    type: 'enum',
-    enum: NotificationOutboxStatus,
-    enumName: 'notification_outbox_status_enum',
+    type: 'varchar',
+    length: 20,
     default: NotificationOutboxStatus.PENDING,
   })
   status: NotificationOutboxStatus;
 
-  @Column({ name: 'entity_type', type: 'varchar', length: 100, nullable: true })
-  entityType: string | null;
-
-  @Column({ name: 'entity_id', type: 'uuid', nullable: true })
-  entityId: string | null;
-
-  @Column({ type: 'jsonb', nullable: true })
-  metadata: Record<string, unknown> | null;
-
-  @Column({ name: 'attempts', type: 'integer', default: 0 })
+  @Column({ type: 'int', default: 0 })
   attempts: number;
 
-  @Column({ name: 'max_attempts', type: 'integer', default: 3 })
-  maxAttempts: number;
-
-  @Column({ type: 'text', nullable: true })
-  errorMessage: string | null;
+  @Column({ name: 'next_retry_at', type: 'timestamptz', nullable: true })
+  nextRetryAt: Date | null;
 
   @Column({ name: 'processed_at', type: 'timestamptz', nullable: true })
   processedAt: Date | null;
+
+  @Column({ name: 'last_error', type: 'text', nullable: true })
+  lastError: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

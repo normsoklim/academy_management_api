@@ -43,6 +43,12 @@ export const validationSchema = Joi.object({
 
   SMTP_FROM: Joi.string().email().optional(),
 
+  // Redis / BullMQ for asynchronous notification delivery.
+  REDIS_HOST: Joi.string().default('localhost'),
+  REDIS_PORT: Joi.number().default(6379),
+  REDIS_PASSWORD: Joi.string().allow('').optional(),
+  REDIS_DB: Joi.number().default(0),
+
   OTP_LENGTH: Joi.number().integer().min(4).max(10).default(6),
 
   OTP_EXPIRES_IN_MINUTES: Joi.number().integer().min(1).default(10),

@@ -4,8 +4,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { StudentsReportController } from './students-report.controller.js';
 import { StudentsReportService } from './students-report.service.js';
 
-import { PermissionsModule } from '../../permissions/permissions.module.js';
 import { AuditLogsModule } from '../../audit-logs/audit-logs.module.js';
+import { PermissionsModule } from '../../permissions/permissions.module.js';
 import { UserRole } from '../../roles/entities/user-role.entity.js';
 
 @Module({

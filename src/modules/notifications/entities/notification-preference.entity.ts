@@ -1,21 +1,19 @@
 import {
+  Column,
+  CreateDateColumn,
   Entity,
   PrimaryGeneratedColumn,
-  Column,
-  ManyToOne,
-  JoinColumn,
-  CreateDateColumn,
+  Unique,
   UpdateDateColumn,
-  Index,
 } from 'typeorm';
 
-import { User } from '../../users/entities/user.entity.js';
-import type { User as UserType } from '../../users/entities/user.entity.js';
+import {
+  NotificationCategory,
+  NotificationChannel,
+} from '../common/enums/notification.enums.js';
 
 @Entity('notification_preferences')
-@Index('UQ_notification_preferences_user_id_channel', ['userId', 'channel'], {
-  unique: true,
-})
+@Unique(['userId', 'category', 'channel'])
 export class NotificationPreference {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -23,22 +21,14 @@ export class NotificationPreference {
   @Column({ name: 'user_id', type: 'uuid' })
   userId: string;
 
-  @ManyToOne(() => User, { nullable: false, onDelete: 'CASCADE' })
-  @JoinColumn({
-    name: 'user_id',
-    foreignKeyConstraintName: 'FK_notification_preferences_user_id',
-  })
-  user: UserType;
+  @Column({ type: 'varchar', length: 50 })
+  category: NotificationCategory;
 
-  @Column({
-    type: 'enum',
-    enum: 'in_app,email',
-    enumName: 'notification_preference_channel_enum',
-  })
-  channel: string;
+  @Column({ type: 'varchar', length: 20 })
+  channel: NotificationChannel;
 
-  @Column({ type: 'boolean', default: true })
-  enabled: boolean;
+  @Column({ name: 'is_enabled', type: 'boolean', default: true })
+  isEnabled: boolean;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

@@ -1,7 +1,12 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { BusinessPerformanceController } from './business-performance.controller.js';
 import { BusinessPerformanceService } from './business-performance.service.js';
+
+import { AuditLogsModule } from '../../audit-logs/audit-logs.module.js';
+import { PermissionsModule } from '../../permissions/permissions.module.js';
+import { UserRole } from '../../roles/entities/user-role.entity.js';
 
 import { DashboardModule } from '../dashboard/dashboard.module.js';
 import { StudentsReportModule } from '../students/students-report.module.js';
@@ -13,13 +18,16 @@ import { CertificatesReportModule } from '../certificates/certificates-report.mo
 import { LmsReportModule } from '../lms/lms-report.module.js';
 import { EventsReportModule } from '../events/events-report.module.js';
 import { StaffTrainersReportModule } from '../staff-trainers/staff-trainers-report.module.js';
-import { UserRole } from '../../roles/entities/user-role.entity.js';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { PermissionsModule } from '../../permissions/permissions.module.js';
-import { AuditLogsModule } from '../../audit-logs/audit-logs.module.js';
 
 @Module({
   imports: [
+    TypeOrmModule.forFeature([
+      // UserRole is required so PermissionsGuard can resolve its
+      // dependencies in this module.
+      UserRole,
+    ]),
+    PermissionsModule,
+    AuditLogsModule,
     DashboardModule,
     StudentsReportModule,
     EnrollmentsReportModule,
@@ -30,11 +38,6 @@ import { AuditLogsModule } from '../../audit-logs/audit-logs.module.js';
     LmsReportModule,
     EventsReportModule,
     StaffTrainersReportModule,
-    TypeOrmModule.forFeature([
-          UserRole,
-        ]),
-    PermissionsModule,
-    AuditLogsModule,
   ],
   controllers: [BusinessPerformanceController],
   providers: [BusinessPerformanceService],

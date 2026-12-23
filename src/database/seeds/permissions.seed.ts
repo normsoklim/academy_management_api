@@ -38,7 +38,7 @@ const modules: Record<string, string[]> = {
 
   schedules: ['create', 'read', 'update', 'delete', 'reorder'],
 
-  attendance: ['create', 'read', 'update', 'delete'],
+  attendance: ['create', 'read', 'update', 'delete', 'submit', 'correct'],
 
   enrollments: ['create', 'read', 'update', 'delete', 'change_status'],
 
@@ -82,6 +82,31 @@ const modules: Record<string, string[]> = {
   ],
 
   notifications: ['create', 'read', 'update'],
+
+  'notifications.monitoring': ['view', 'attempts.view', 'retry'],
+
+  'notifications.templates': [
+    'create',
+    'read',
+    'update',
+    'activate',
+    'preview',
+  ],
+
+  'notifications.preferences': ['manage'],
+
+  'notifications.analytics': [
+    'view',
+    'trends.view',
+    'channels.view',
+    'categories.view',
+    'delivery.view',
+    'engagement.view',
+    'failures.view',
+    'attempts.view',
+    'schedules.view',
+    'automation.view',
+  ],
 
   learning: ['create', 'read', 'update', 'delete'],
 
@@ -469,7 +494,25 @@ const explicitPermissions: Array<{
     module: 'reports',
     description: 'Export report data to CSV, Excel, or PDF',
   },
- ];
+  {
+    code: 'attendance.excuse.request',
+    name: 'Request Attendance Excuse',
+    module: 'attendance.excuses',
+    description: 'Request an excuse for an absence as a student',
+  },
+  {
+    code: 'attendance.excuse.approve',
+    name: 'Approve Attendance Excuse',
+    module: 'attendance.excuses',
+    description: 'Approve or reject student absence excuse requests',
+  },
+  {
+    code: 'attendance.reports.read',
+    name: 'Read Attendance Reports',
+    module: 'attendance.reports',
+    description: 'View attendance reports and statistics',
+  },
+];
 
 function formatPermissionName(code: string): string {
   return code

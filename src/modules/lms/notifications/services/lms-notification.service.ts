@@ -2,27 +2,25 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager } from 'typeorm';
 
-import { NotificationOutbox } from '../../../notifications/entities/notification-outbox.entity.js';
-import { LmsNotificationType } from '../enums/lms-notification-type.enum.js';
+import { NotificationService } from '../../../notifications/services/notification.service.js';
 import {
+  NotificationCategory,
   NotificationChannel,
-  NotificationOutboxStatus,
-} from '../../../notifications/enums/notification-enums.js';
+} from '../../../notifications/common/enums/notification.enums.js';
+import { LmsNotificationType } from '../enums/lms-notification-type.enum.js';
 
 @Injectable()
 export class LmsNotificationService {
   constructor(
-    @InjectRepository(NotificationOutbox)
-    private readonly outboxRepository: Repository<NotificationOutbox>,
+    private readonly notificationService: NotificationService,
   ) {}
 
   /**
-   * Publishes an LMS notification event to the outbox for asynchronous delivery.
-   * When a manager is provided, the outbox record is created within the same
-   * transaction as the triggering LMS operation.
+   * Publishes an LMS notification event through the core notification service
+   * so it is persisted and delivered asynchronously through the shared
+   * notification pipeline (transactional outbox + BullMQ).
    */
   async publish(
     input: {
@@ -31,64 +29,25 @@ export class LmsNotificationService {
       title: string;
       message: string;
       channel?: NotificationChannel;
-      entityType?: string;
-      entityId?: string;
-      metadata?: Record<string, unknown>;
+      entityType?: string | null;
+      entityId?: string | null;
+      metadata?: Record<string, unknown> | null;
     },
     manager?: EntityManager,
   ) {
-    const repository = manager
-      ? manager.getRepository(NotificationOutbox)
-      : this.outboxRepository;
-
-    const outbox = repository.create({
-      recipientId: input.recipientId,
-      type: input.type,
-      title: input.title,
-      message: input.message,
-      channel: input.channel ?? NotificationChannel.IN_APP,
-      status: NotificationOutboxStatus.PENDING,
-      entityType: input.entityType ?? null,
-      entityId: input.entityId ?? null,
-      metadata: input.metadata ?? null,
-      attempts: 0,
-      maxAttempts: 3,
-    });
-
-    const saved = await repository.save(outbox);
-
-    return {
-      message: 'LMS notification queued for delivery.',
-      data: saved,
-    };
-  }
-
-  async findPending(limit = 100) {
-    return this.outboxRepository.find({
-      where: { status: NotificationOutboxStatus.PENDING },
-      order: { createdAt: 'ASC' },
-      take: limit,
-    });
-  }
-
-  async markProcessed(
-    outboxId: string,
-    status: NotificationOutboxStatus,
-    errorMessage?: string,
-  ) {
-    const outbox = await this.outboxRepository.findOne({
-      where: { id: outboxId },
-    });
-
-    if (!outbox) {
-      throw new NotFoundException('Outbox record not found.');
-    }
-
-    outbox.status = status;
-    outbox.processedAt = new Date();
-    outbox.attempts = outbox.attempts + 1;
-    outbox.errorMessage = errorMessage ?? null;
-
-    return this.outboxRepository.save(outbox);
+    return this.notificationService.sendNotification(
+      {
+        userId: input.recipientId,
+        category: NotificationCategory.LMS,
+        eventKey: String(input.type),
+        title: input.title,
+        message: input.message,
+        data: input.metadata ?? null,
+        actionUrl: null,
+        channels: [input.channel ?? NotificationChannel.IN_APP],
+        mandatory: false,
+      },
+      manager,
+    );
   }
 }

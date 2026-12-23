@@ -1,43 +1,76 @@
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
+  DeleteDateColumn,
+  Entity,
+  PrimaryGeneratedColumn,
   UpdateDateColumn,
-  Index,
 } from 'typeorm';
 
+import {
+  NotificationChannel,
+} from '../common/enums/notification.enums.js';
+
 @Entity('notification_templates')
-@Index('UQ_notification_templates_code', ['code'], { unique: true })
 export class NotificationTemplate {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100 })
-  code: string;
+  @Column({
+    name: 'template_key',
+    type: 'varchar',
+    length: 100,
+    unique: true,
+  })
+  templateKey: string;
 
-  @Column({ type: 'varchar', length: 200 })
+  @Column({ type: 'varchar', length: 150 })
   name: string;
 
-  @Column({ type: 'text' })
-  subject: string;
+  @Column({ type: 'varchar', length: 20 })
+  channel: NotificationChannel;
 
-  @Column({ type: 'text' })
-  body: string;
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  subject: string | null;
 
   @Column({
-    type: 'enum',
-    enum: 'in_app,email',
-    enumName: 'notification_template_channel_enum',
+    name: 'title_template',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
   })
-  channel: string;
+  titleTemplate: string | null;
 
-  @Column({ type: 'boolean', default: true })
+  @Column({ name: 'body_template', type: 'text' })
+  bodyTemplate: string;
+
+  @Column({ name: 'html_template', type: 'text', nullable: true })
+  htmlTemplate: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  variables: Record<string, unknown> | null;
+
+  @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
+
+  @Column({ type: 'integer', default: 1 })
+  version: number;
+
+  @Column({ name: 'description', type: 'text', nullable: true })
+  description: string | null;
+
+  @Column({ name: 'created_by', type: 'uuid', nullable: true })
+  createdBy: string | null;
+
+  @Column({ name: 'updated_by', type: 'uuid', nullable: true })
+  updatedBy: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt: Date;
+
+  @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', nullable: true })
+  deletedAt: Date | null;
 }

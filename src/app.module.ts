@@ -6,9 +6,11 @@ import {
 } from '@nestjs/common';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
+import { BullModule } from '@nestjs/bullmq';
 import { validationSchema } from './config/validation.schema.js';
+import redisConfig from './config/redis.config.js';
 import { DatabaseModule } from './database/database.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -31,6 +33,7 @@ import { PublicModule } from './modules/public/public.module.js';
 import { LmsModule } from './modules/lms/lms.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { EventsModule } from './modules/events/events.module.js';
+import { AttendanceModule } from './modules/attendance/attendance.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware.js';
 
@@ -40,6 +43,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
+      load: [redisConfig],
       validationSchema,
       validationOptions: {
         libraryOptions: {
@@ -48,6 +52,24 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
       },
     }),
     ScheduleModule.forRoot(),
+    BullModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => {
+        const redis = configService.get('redis');
+
+        return {
+          connection: {
+            host: redis.host,
+            port: redis.port,
+            username: redis.username,
+            password: redis.password,
+            tls: redis.tls ? {} : undefined,
+            maxRetriesPerRequest: null,
+          },
+        };
+      },
+    }),
     DatabaseModule,
     UsersModule,
     AuthModule,
@@ -70,6 +92,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
     LmsModule,
     NotificationsModule,
     EventsModule,
+    AttendanceModule,
     ReportsModule,
   ],
   controllers: [AppController],

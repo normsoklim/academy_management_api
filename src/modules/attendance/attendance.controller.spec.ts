@@ -1,0 +1,288 @@
+import { Reflector } from '@nestjs/core';
+
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { PermissionsGuard } from '../permissions/guards/permissions.guard.js';
+import { AttendanceController } from './attendance.controller.js';
+import { AttendanceService } from './attendance.service.js';
+
+describe('AttendanceController', () => {
+  const reflector = new Reflector();
+  const makeRequest = (userId: string) =>
+    ({
+      user: { id: userId, email: 'a@b.c' },
+      headers: {},
+      ip: '127.0.0.1',
+    } as any);
+  let controller: AttendanceController;
+  let attendanceService: {
+    createSession: ReturnType<typeof vi.fn>;
+    findSessions: ReturnType<typeof vi.fn>;
+    findOne: ReturnType<typeof vi.fn>;
+    getSessionRecords: ReturnType<typeof vi.fn>;
+    markAttendance: ReturnType<typeof vi.fn>;
+    markAllPresent: ReturnType<typeof vi.fn>;
+    submitSession: ReturnType<typeof vi.fn>;
+    updateSession: ReturnType<typeof vi.fn>;
+    cancelSession: ReturnType<typeof vi.fn>;
+    correctAttendance: ReturnType<typeof vi.fn>;
+    requestExcuse: ReturnType<typeof vi.fn>;
+    approveExcuse: ReturnType<typeof vi.fn>;
+    getMyRecords: ReturnType<typeof vi.fn>;
+    getReport: ReturnType<typeof vi.fn>;
+  };
+
+  beforeEach(() => {
+    attendanceService = {
+      createSession: vi.fn(),
+      findSessions: vi.fn(),
+      findOne: vi.fn(),
+      getSessionRecords: vi.fn(),
+      markAttendance: vi.fn(),
+      markAllPresent: vi.fn(),
+      submitSession: vi.fn(),
+      updateSession: vi.fn(),
+      cancelSession: vi.fn(),
+      correctAttendance: vi.fn(),
+      requestExcuse: vi.fn(),
+      approveExcuse: vi.fn(),
+      getMyRecords: vi.fn(),
+      getReport: vi.fn(),
+    };
+    controller = new AttendanceController(
+      attendanceService as unknown as AttendanceService,
+    );
+  });
+
+  it('protects the controller with JWT authentication and permissions', () => {
+    const guards = Reflect.getMetadata(
+      '__guards__',
+      AttendanceController,
+    ) as unknown[];
+
+    expect(guards).toEqual([JwtAuthGuard, PermissionsGuard]);
+  });
+
+  it.each([
+    ['createSession', 'attendance.create'],
+    ['findSessions', 'attendance.read'],
+    ['findSession', 'attendance.read'],
+    ['getSessionRecords', 'attendance.read'],
+    ['markAttendance', 'attendance.update'],
+    ['markAllPresent', 'attendance.update'],
+    ['submitSession', 'attendance.submit'],
+    ['updateSession', 'attendance.update'],
+    ['cancelSession', 'attendance.update'],
+    ['correctAttendance', 'attendance.correct'],
+    ['requestExcuse', 'attendance.excuse.request'],
+    ['approveExcuse', 'attendance.excuse.approve'],
+    ['getMyRecords', 'attendance.read'],
+    ['getReport', 'attendance.reports.read'],
+  ] as const)('%s requires %s', (method, permission) => {
+    const handler = AttendanceController.prototype[method];
+    const permissions = reflector.getAllAndOverride<string[]>(
+      'required_permissions',
+      [handler, AttendanceController],
+    );
+
+    expect(permissions).toContain(permission);
+  });
+
+  it('exposes the expected endpoints', () => {
+    expect(
+      Object.getOwnPropertyNames(AttendanceController.prototype).sort(),
+    ).toEqual([
+      'approveExcuse',
+      'cancelSession',
+      'constructor',
+      'correctAttendance',
+      'createSession',
+      'findSession',
+      'findSessions',
+      'getMyRecords',
+      'getReport',
+      'getSessionRecords',
+      'markAllPresent',
+      'markAttendance',
+      'requestExcuse',
+      'submitSession',
+      'updateSession',
+    ]);
+  });
+
+  it('createSession forwards dto, actor id and request info to the service', async () => {
+    const dto = { batchId: 'batch-1', classDate: '2026-12-23' };
+    const request = makeRequest('user-1');
+    attendanceService.createSession.mockResolvedValue({ id: 's-1' });
+
+    await controller.createSession(dto as any, request);
+
+    expect(attendanceService.createSession).toHaveBeenCalledWith(
+      dto,
+      'user-1',
+      expect.objectContaining({ requestId: null }),
+    );
+  });
+
+  it('findSessions forwards query and actor id to the service', async () => {
+    const query = { page: 1, limit: 10 };
+    const request = makeRequest('user-1');
+    attendanceService.findSessions.mockResolvedValue({ data: [], pagination: {} });
+
+    await controller.findSessions(query, request);
+
+    expect(attendanceService.findSessions).toHaveBeenCalledWith(query, 'user-1');
+  });
+
+  it('findSession forwards id and actor id to the service', async () => {
+    const request = makeRequest('user-1');
+    attendanceService.findOne.mockResolvedValue({ id: 's-1' });
+
+    await controller.findSession('s-1', request);
+
+    expect(attendanceService.findOne).toHaveBeenCalledWith('s-1', 'user-1');
+  });
+
+  it('getSessionRecords forwards session id, query and actor id', async () => {
+    const query = { page: 1, limit: 50 };
+    const request = makeRequest('user-1');
+    attendanceService.getSessionRecords.mockResolvedValue({});
+
+    await controller.getSessionRecords('s-1', query, request);
+
+    expect(attendanceService.getSessionRecords).toHaveBeenCalledWith(
+      's-1',
+      'user-1',
+      query,
+    );
+  });
+
+  it('markAttendance merges the session id from the route into the dto', async () => {
+    const dto = { records: [{ studentId: 's-1', status: 'PRESENT' }] };
+    const request = makeRequest('user-1');
+    attendanceService.markAttendance.mockResolvedValue({});
+
+    await controller.markAttendance('s-1', dto as any, request);
+
+    expect(attendanceService.markAttendance).toHaveBeenCalledWith(
+      { sessionId: 's-1', records: [{ studentId: 's-1', status: 'PRESENT' }] },
+      'user-1',
+      expect.anything(),
+    );
+  });
+
+  it('markAllPresent forwards session id and actor id', async () => {
+    const request = makeRequest('user-1');
+    attendanceService.markAllPresent.mockResolvedValue({});
+
+    await controller.markAllPresent('s-1', request);
+
+    expect(attendanceService.markAllPresent).toHaveBeenCalledWith(
+      's-1',
+      'user-1',
+      expect.anything(),
+    );
+  });
+
+  it('submitSession merges the session id from the route into the dto', async () => {
+    const dto = { note: 'done' };
+    const request = makeRequest('user-1');
+    attendanceService.submitSession.mockResolvedValue({});
+
+    await controller.submitSession('s-1', dto as any, request);
+
+    expect(attendanceService.submitSession).toHaveBeenCalledWith(
+      { sessionId: 's-1', note: 'done' },
+      'user-1',
+      expect.anything(),
+    );
+  });
+
+  it('updateSession merges the session id from the route into the dto', async () => {
+    const dto = { sessionTitle: 'Updated', notes: 'note' };
+    const request = makeRequest('user-1');
+    attendanceService.updateSession.mockResolvedValue({});
+
+    await controller.updateSession('s-1', dto as any, request);
+
+    expect(attendanceService.updateSession).toHaveBeenCalledWith(
+      's-1',
+      { sessionTitle: 'Updated', notes: 'note' },
+      'user-1',
+      expect.anything(),
+    );
+  });
+
+  it('cancelSession forwards session id and actor id', async () => {
+    const request = makeRequest('user-1');
+    attendanceService.cancelSession.mockResolvedValue({});
+
+    await controller.cancelSession('s-1', request);
+
+    expect(attendanceService.cancelSession).toHaveBeenCalledWith(
+      's-1',
+      'user-1',
+      expect.anything(),
+    );
+  });
+
+  it('correctAttendance merges the record id from the route into the dto', async () => {
+    const dto = { status: 'PRESENT', reason: 'typo' };
+    const request = makeRequest('user-1');
+    attendanceService.correctAttendance.mockResolvedValue({});
+
+    await controller.correctAttendance('r-1', dto as any, request);
+
+    expect(attendanceService.correctAttendance).toHaveBeenCalledWith(
+      { recordId: 'r-1', status: 'PRESENT', reason: 'typo' },
+      'user-1',
+      expect.anything(),
+    );
+  });
+
+  it('requestExcuse forwards dto and actor id', async () => {
+    const dto = { studentId: 's-1', reason: 'sick' };
+    const request = makeRequest('user-1');
+    attendanceService.requestExcuse.mockResolvedValue({});
+
+    await controller.requestExcuse(dto as any, request);
+
+    expect(attendanceService.requestExcuse).toHaveBeenCalledWith(
+      dto,
+      'user-1',
+      expect.anything(),
+    );
+  });
+
+  it('approveExcuse merges the excuse id from the route into the dto', async () => {
+    const dto = { status: 'APPROVED' };
+    const request = makeRequest('user-1');
+    attendanceService.approveExcuse.mockResolvedValue({});
+
+    await controller.approveExcuse('e-1', dto as any, request);
+
+    expect(attendanceService.approveExcuse).toHaveBeenCalledWith(
+      { excuseId: 'e-1', status: 'APPROVED' },
+      'user-1',
+      expect.anything(),
+    );
+  });
+
+  it('getMyRecords forwards actor id to the service', async () => {
+    const request = makeRequest('user-1');
+    attendanceService.getMyRecords.mockResolvedValue({});
+
+    await controller.getMyRecords(request);
+
+    expect(attendanceService.getMyRecords).toHaveBeenCalledWith('user-1');
+  });
+
+  it('getReport forwards query and actor id', async () => {
+    const query = { batchId: 'b-1' };
+    const request = makeRequest('user-1');
+    attendanceService.getReport.mockResolvedValue({});
+
+    await controller.getReport(query, request);
+
+    expect(attendanceService.getReport).toHaveBeenCalledWith(query, 'user-1');
+  });
+});

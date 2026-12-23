@@ -70,6 +70,18 @@ import { EventRegistration } from '../modules/events/entities/event-registration
 import { EventRegistrationStatusHistory } from '../modules/events/entities/event-registration-status-history.entity.js';
 import { EventInvitation } from '../modules/events/entities/event-invitation.entity.js';
 import { EventAnnouncement } from '../modules/events/entities/event-announcement.entity.js';
+import { AttendanceSession } from '../modules/attendance/entities/attendance-session.entity.js';
+import { AttendanceRecord } from '../modules/attendance/entities/attendance-record.entity.js';
+import { AttendanceStatusHistory } from '../modules/attendance/entities/attendance-status-history.entity.js';
+import { AttendanceExcuse } from '../modules/attendance/entities/attendance-excuse.entity.js';
+import { Notification } from '../modules/notifications/entities/notification.entity.js';
+import { NotificationDelivery } from '../modules/notifications/entities/notification-delivery.entity.js';
+import { NotificationDeliveryAttempt } from '../modules/notifications/entities/notification-delivery-attempt.entity.js';
+import { NotificationTemplate } from '../modules/notifications/entities/notification-template.entity.js';
+import { NotificationPreference } from '../modules/notifications/entities/notification-preference.entity.js';
+import { NotificationOutbox } from '../modules/notifications/entities/notification-outbox.entity.js';
+import { NotificationSchedule } from '../modules/notifications/schedules/entities/notification-schedule.entity.js';
+import { NotificationAutomationRule } from '../modules/notifications/automation/entities/notification-automation-rule.entity.js';
 
 export default new DataSource({
   type: 'postgres',
@@ -160,6 +172,18 @@ export default new DataSource({
     EventRegistrationStatusHistory,
     EventInvitation,
     EventAnnouncement,
+    AttendanceSession,
+    AttendanceRecord,
+    AttendanceStatusHistory,
+    AttendanceExcuse,
+    Notification,
+    NotificationDelivery,
+    NotificationDeliveryAttempt,
+    NotificationTemplate,
+    NotificationPreference,
+    NotificationOutbox,
+    NotificationSchedule,
+    NotificationAutomationRule,
   ],
   migrations: ['src/database/migrations/*{.ts,.js}'],
 
