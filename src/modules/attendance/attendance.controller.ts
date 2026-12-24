@@ -31,6 +31,8 @@ import { ApproveAttendanceExcuseDto } from './dto/attendance-excuse.dto.js';
 import { QueryAttendanceSessionsDto } from './dto/query-attendance-sessions.dto.js';
 import { QueryAttendanceRecordsDto } from './dto/query-attendance-records.dto.js';
 import { QueryAttendanceReportDto } from './dto/query-attendance-report.dto.js';
+import { QueryAttendanceExcusesDto } from './dto/query-attendance-excuses.dto.js';
+import { ReviewAttendanceExcuseDto } from './dto/review-attendance-excuse.dto.js';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from '../permissions/guards/permissions.guard.js';
@@ -114,6 +116,19 @@ export class AttendanceController {
   @ApiOperation({ summary: 'Get the student attendance list for a session' })
   @ApiResponse({ status: 200, description: 'Attendance records' })
   getSessionRecords(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: QueryAttendanceRecordsDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.getSessionRecords(id, request.user.id, query);
+  }
+
+  @Get('sessions/:id/students')
+  @RequirePermissions('attendance.read')
+  @ResponseMessage('Student attendance list retrieved.')
+  @ApiOperation({ summary: 'Get the student attendance list for a session' })
+  @ApiResponse({ status: 200, description: 'Student attendance list' })
+  getSessionRecordsStudents(
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: QueryAttendanceRecordsDto,
     @Req() request: AuthenticatedRequest,
@@ -321,6 +336,62 @@ export class AttendanceController {
     );
   }
 
+  @Get('excuses/my')
+  @RequirePermissions('attendance.excuses.view_own')
+  @ResponseMessage('Student excuse requests retrieved.')
+  @ApiOperation({ summary: "Get the authenticated student's own excuse requests" })
+  @ApiResponse({ status: 200, description: 'Student excuse requests' })
+  getMyExcuses(
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.getMyExcuses(request.user.id);
+  }
+
+  @Get('admin/excuses')
+  @RequirePermissions('attendance.excuses.view')
+  @ResponseMessage('Excuse requests retrieved.')
+  @ApiOperation({ summary: 'List absence excuse requests (staff)' })
+  @ApiResponse({ status: 200, description: 'List of excuse requests' })
+  listExcuses(
+    @Query() query: QueryAttendanceExcusesDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.listExcuses(query, request.user.id);
+  }
+
+  @Get('admin/excuses/:id')
+  @RequirePermissions('attendance.excuses.view')
+  @ResponseMessage('Excuse request retrieved.')
+  @ApiOperation({ summary: 'Get an absence excuse request by id (staff)' })
+  @ApiResponse({ status: 200, description: 'Excuse request details' })
+  @ApiResponse({ status: 404, description: 'Excuse not found' })
+  getExcuse(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.getExcuse(id, request.user.id);
+  }
+
+  @Patch('admin/excuses/:id/reject')
+  @RequirePermissions('attendance.excuses.review')
+  @ResponseMessage('Absence excuse rejected.')
+  @ApiOperation({ summary: 'Reject an absence excuse request' })
+  @ApiResponse({ status: 200, description: 'Excuse rejected' })
+  @ApiResponse({ status: 400, description: 'Review note required or not pending' })
+  @ApiResponse({ status: 404, description: 'Excuse not found' })
+  rejectExcuse(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReviewAttendanceExcuseDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.rejectExcuse(
+      id,
+      request.user.id,
+      dto,
+      getRequestInfo(request),
+    );
+  }
+
   @Get('students/me/records')
   @RequirePermissions('attendance.read')
   @ResponseMessage('Student attendance history retrieved.')
@@ -342,5 +413,121 @@ export class AttendanceController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.attendanceService.getReport(query, request.user.id);
+  }
+
+  @Get('reports/overview')
+  @RequirePermissions('attendance.reports.read')
+  @ResponseMessage('Attendance overview retrieved.')
+  @ApiOperation({ summary: 'Get overall attendance summary' })
+  @ApiResponse({ status: 200, description: 'Attendance overview' })
+  getReportOverview(
+    @Query() query: QueryAttendanceReportDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.getReportOverview(query, request.user.id);
+  }
+
+  @Get('reports/students/:studentId')
+  @RequirePermissions('attendance.reports.read')
+  @ResponseMessage('Student attendance report retrieved.')
+  @ApiOperation({ summary: 'Get individual student attendance report' })
+  @ApiResponse({ status: 200, description: 'Student attendance report' })
+  getStudentReport(
+    @Param('studentId', ParseUUIDPipe) studentId: string,
+    @Query() query: QueryAttendanceReportDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.getStudentReport(
+      studentId,
+      query,
+      request.user.id,
+    );
+  }
+
+  @Get('reports/absences')
+  @RequirePermissions('attendance.reports.read')
+  @ResponseMessage('Absence report retrieved.')
+  @ApiOperation({ summary: 'Get absence report' })
+  @ApiResponse({ status: 200, description: 'Absence report' })
+  getAbsenceReport(
+    @Query() query: QueryAttendanceReportDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.getAbsenceReport(query, request.user.id);
+  }
+
+  @Get('reports/late')
+  @RequirePermissions('attendance.reports.read')
+  @ResponseMessage('Late attendance report retrieved.')
+  @ApiOperation({ summary: 'Get late attendance report' })
+  @ApiResponse({ status: 200, description: 'Late attendance report' })
+  getLateReport(
+    @Query() query: QueryAttendanceReportDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.getLateReport(query, request.user.id);
+  }
+
+  @Get('reports/courses/:courseId')
+  @RequirePermissions('attendance.reports.read')
+  @ResponseMessage('Course attendance report retrieved.')
+  @ApiOperation({ summary: 'Get course attendance report' })
+  @ApiResponse({ status: 200, description: 'Course attendance report' })
+  getCourseReport(
+    @Param('courseId', ParseUUIDPipe) courseId: string,
+    @Query() query: QueryAttendanceReportDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.getCourseReport(
+      courseId,
+      query,
+      request.user.id,
+    );
+  }
+
+  @Get('reports/batches/:batchId')
+  @RequirePermissions('attendance.reports.read')
+  @ResponseMessage('Batch attendance report retrieved.')
+  @ApiOperation({ summary: 'Get batch attendance report' })
+  @ApiResponse({ status: 200, description: 'Batch attendance report' })
+  getBatchReport(
+    @Param('batchId', ParseUUIDPipe) batchId: string,
+    @Query() query: QueryAttendanceReportDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.getBatchReport(
+      batchId,
+      query,
+      request.user.id,
+    );
+  }
+
+  @Get('reports/trainers/:trainerId')
+  @RequirePermissions('attendance.reports.read')
+  @ResponseMessage('Trainer attendance report retrieved.')
+  @ApiOperation({ summary: 'Get trainer attendance report' })
+  @ApiResponse({ status: 200, description: 'Trainer attendance report' })
+  getTrainerReport(
+    @Param('trainerId', ParseUUIDPipe) trainerId: string,
+    @Query() query: QueryAttendanceReportDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.getTrainerReport(
+      trainerId,
+      query,
+      request.user.id,
+    );
+  }
+
+  @Get('reports/trends')
+  @RequirePermissions('attendance.reports.read')
+  @ResponseMessage('Attendance trends retrieved.')
+  @ApiOperation({ summary: 'Get attendance trends over time' })
+  @ApiResponse({ status: 200, description: 'Attendance trends' })
+  getTrends(
+    @Query() query: QueryAttendanceReportDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.getTrends(query, request.user.id);
   }
 }

@@ -35,6 +35,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { EventsModule } from './modules/events/events.module.js';
 import { AttendanceModule } from './modules/attendance/attendance.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
+import { SettingsModule } from './modules/settings/settings.module.js';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware.js';
 
 
@@ -94,6 +95,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
     EventsModule,
     AttendanceModule,
     ReportsModule,
+    SettingsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

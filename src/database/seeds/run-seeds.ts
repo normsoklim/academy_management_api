@@ -5,6 +5,7 @@ import { seedPermissions } from './permissions.seed.js';
 import { seedRolePermissions } from './role-permissions.seed.js';
 import { seedRolePermissionScopes } from './role-permission-scopes.seed.js';
 import { seedRoles } from './roles.seed.js';
+import { seedSettings } from './settings.seed.js';
 import { seedEventRolePermissions } from '../../modules/events/authorization/events-permissions.seed.js';
 
 async function runSeeds(): Promise<void> {
@@ -19,6 +20,7 @@ async function runSeeds(): Promise<void> {
       await seedRolePermissions(manager);
       await seedEventRolePermissions(manager);
       await seedRolePermissionScopes(manager);
+      await seedSettings(manager);
     });
 
     console.log('Database seeding completed successfully');

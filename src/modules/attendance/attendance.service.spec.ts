@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -16,10 +18,12 @@ import { EnrollmentStatus } from '../enrollments/enums/enrollment-status.enum.js
 import { Student } from '../students/entities/student.entity.js';
 import { Batch } from '../batches/entities/batch.entity.js';
 import { BatchTrainer } from '../batches/entities/batch-trainer.entity.js';
+import { Trainer } from '../trainers/entities/trainer.entity.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { DataScopeService } from '../permissions/data-scope.service.js';
 import { DataScope } from '../permissions/enums/data-scope.enum.js';
 import { NotificationService } from '../notifications/services/notification.service.js';
+import { AttendanceReportCalculationService } from './services/attendance-report-calculation.service.js';
 
 import { AttendanceStatus } from './enums/attendance-status.enum.js';
 import { AttendanceSessionStatus } from './enums/attendance-session-status.enum.js';
@@ -112,6 +116,7 @@ type MockRepository = {
   create: ReturnType<typeof vi.fn>;
   save: ReturnType<typeof vi.fn>;
   count: ReturnType<typeof vi.fn>;
+  getMany: ReturnType<typeof vi.fn>;
   createQueryBuilder: ReturnType<typeof vi.fn>;
 };
 
@@ -124,6 +129,7 @@ function buildRepository(
     create: vi.fn((input: unknown) => input),
     save: vi.fn(async (input: unknown) => input),
     count: vi.fn(),
+    getMany: vi.fn(),
     createQueryBuilder: vi.fn(),
     ...overrides,
   };
@@ -138,7 +144,12 @@ function buildQueryBuilderMock(overrides: Record<string, ReturnType<typeof vi.fn
     addOrderBy: vi.fn().mockReturnThis(),
     skip: vi.fn().mockReturnThis(),
     take: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    addSelect: vi.fn().mockReturnThis(),
+    groupBy: vi.fn().mockReturnThis(),
     getManyAndCount: vi.fn().mockResolvedValue([[], 0]),
+    getMany: vi.fn().mockResolvedValue([]),
+    getRawMany: vi.fn().mockResolvedValue([]),
     getOne: vi.fn().mockResolvedValue(null),
     ...overrides,
   };
@@ -156,6 +167,7 @@ describe('AttendanceService', () => {
   let historyRepository: MockRepository;
   let excuseRepository: MockRepository;
   let batchTrainerRepository: MockRepository;
+  let trainerRepository: MockRepository;
 
   let manager: {
     getRepository: ReturnType<typeof vi.fn>;
@@ -168,6 +180,7 @@ describe('AttendanceService', () => {
     getEffectiveScope: ReturnType<typeof vi.fn>;
   };
   let notificationService: { sendNotification: ReturnType<typeof vi.fn> };
+  let calculationService: AttendanceReportCalculationService;
 
   beforeEach(async () => {
     sessionRepository = buildRepository();
@@ -175,9 +188,10 @@ describe('AttendanceService', () => {
     studentRepository = buildRepository();
     batchRepository = buildRepository();
     enrollmentRepository = buildRepository();
-    historyRepository = buildRepository();
     excuseRepository = buildRepository();
+    historyRepository = buildRepository();
     batchTrainerRepository = buildRepository();
+    trainerRepository = buildRepository();
 
     const repositoryFor = (entity: unknown) => {
       if (entity === AttendanceSession) return sessionRepository;
@@ -188,6 +202,7 @@ describe('AttendanceService', () => {
       if (entity === Student) return studentRepository;
       if (entity === Batch) return batchRepository;
       if (entity === BatchTrainer) return batchTrainerRepository;
+      if (entity === Trainer) return trainerRepository;
       throw new Error('Repository not mocked: ' + String(entity));
     };
 
@@ -209,6 +224,7 @@ describe('AttendanceService', () => {
       getEffectiveScope: vi.fn().mockResolvedValue(DataScope.ALL),
     };
     notificationService = { sendNotification: vi.fn().mockResolvedValue(undefined) };
+    calculationService = new AttendanceReportCalculationService();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -233,10 +249,19 @@ describe('AttendanceService', () => {
           provide: getRepositoryToken(Enrollment),
           useValue: enrollmentRepository,
         },
+        {
+          provide: getRepositoryToken(AttendanceExcuse),
+          useValue: excuseRepository,
+        },
+        {
+          provide: getRepositoryToken(Trainer),
+          useValue: trainerRepository,
+        },
         { provide: DataSource, useValue: dataSource },
         { provide: AuditLogsService, useValue: auditLogsService },
         { provide: DataScopeService, useValue: dataScopeService },
         { provide: NotificationService, useValue: notificationService },
+        { provide: AttendanceReportCalculationService, useValue: calculationService },
       ],
     }).compile();
 
@@ -612,6 +637,8 @@ describe('AttendanceService', () => {
       sessionRepository.findOne.mockResolvedValue(session);
       sessionRepository.save.mockImplementation(async (input: any) => input);
       auditLogsService.record.mockResolvedValue(undefined);
+      recordRepository.find.mockResolvedValue([]);
+      notificationService.sendNotification.mockResolvedValue(undefined);
 
       const result = await service.lockSession(SESSION_ID, ACTOR_ID, {});
 
@@ -629,6 +656,34 @@ describe('AttendanceService', () => {
       );
     });
 
+    it('notifies students when session is locked', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const session = buildSession({ status: AttendanceSessionStatus.SUBMITTED });
+      sessionRepository.findOne.mockResolvedValue(session);
+      sessionRepository.save.mockImplementation(async (input: any) => input);
+      auditLogsService.record.mockResolvedValue(undefined);
+      notificationService.sendNotification.mockResolvedValue(undefined);
+
+      const records = [
+        buildRecord({
+          studentId: STUDENT_ID,
+          student: buildStudent({ user: { id: ACTOR_ID } as any }),
+        }),
+      ];
+      recordRepository.find.mockResolvedValue(records);
+
+      await service.lockSession(SESSION_ID, ACTOR_ID, {});
+
+      expect(notificationService.sendNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: ACTOR_ID,
+          eventKey: 'attendance.session.locked',
+        }),
+      );
+    });
+
     it('rejects locking a non-submitted session', async () => {
       dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
       batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
@@ -642,6 +697,127 @@ describe('AttendanceService', () => {
     });
   });
 
+  describe('getMyExcuses', () => {
+    it('returns own excuses when scope is OWN', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.OWN);
+      studentRepository.findOne.mockResolvedValue(buildStudent());
+      excuseRepository.find.mockResolvedValue([
+        { id: 'excuse-1', studentId: STUDENT_ID, status: ExcuseStatus.PENDING },
+      ]);
+
+      const result = await service.getMyExcuses(ACTOR_ID);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].studentId).toBe(STUDENT_ID);
+    });
+  });
+
+  describe('listExcuses', () => {
+    it('lists all excuses for staff with ALL scope', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ALL);
+
+      const excuses = [{ id: 'excuse-1', studentId: STUDENT_ID }];
+      vi.mocked(excuseRepository.createQueryBuilder).mockReturnValue(
+        buildQueryBuilderMock({
+          getManyAndCount: vi.fn().mockResolvedValue([excuses, 1]),
+        }),
+      );
+
+      const result = await service.listExcuses(
+        { status: ExcuseStatus.PENDING },
+        ACTOR_ID,
+      );
+
+      expect(result.data).toEqual(excuses);
+      expect(result.pagination.total).toBe(1);
+    });
+  });
+
+  describe('getExcuse', () => {
+    it('returns an excuse by id for staff', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ALL);
+
+      const excuse = {
+        id: 'excuse-1',
+        studentId: STUDENT_ID,
+        status: ExcuseStatus.PENDING,
+      };
+      excuseRepository.findOne.mockResolvedValue(excuse);
+
+      const result = await service.getExcuse('excuse-1', ACTOR_ID);
+
+      expect(result).toEqual(excuse);
+    });
+
+    it('returns 404 when excuse not found', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ALL);
+      excuseRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.getExcuse('excuse-1', ACTOR_ID),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('rejectExcuse', () => {
+    it('rejects a pending excuse with a review note', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const excuse = {
+        id: 'excuse-1',
+        studentId: STUDENT_ID,
+        status: ExcuseStatus.PENDING,
+      };
+      excuseRepository.findOne.mockResolvedValue(excuse);
+      excuseRepository.save.mockResolvedValue(excuse);
+      auditLogsService.record.mockResolvedValue(undefined);
+      notificationService.sendNotification.mockResolvedValue(undefined);
+
+      const dto = { reviewNote: 'Reason not valid' };
+
+      const result = await service.rejectExcuse(
+        'excuse-1',
+        ACTOR_ID,
+        dto as any,
+        {},
+      );
+
+      expect(result.status).toBe(ExcuseStatus.REJECTED);
+      expect(result.reviewNote).toBe('Reason not valid');
+      expect(result.reviewedBy).toBe(ACTOR_ID);
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'ATTENDANCE_EXCUSE_REJECTED' }),
+        manager,
+      );
+    });
+
+    it('requires a review note when rejecting', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      await expect(
+        service.rejectExcuse('excuse-1', ACTOR_ID, { reviewNote: '' } as any, {}),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects when excuse is not pending', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const excuse = {
+        id: 'excuse-1',
+        studentId: STUDENT_ID,
+        status: ExcuseStatus.APPROVED,
+      };
+      excuseRepository.findOne.mockResolvedValue(excuse);
+
+      await expect(
+        service.rejectExcuse('excuse-1', ACTOR_ID, { reviewNote: 'x' } as any, {}),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
   describe('submitSession', () => {
     it('submits when every record has a status', async () => {
       const session = buildSession({ status: AttendanceSessionStatus.DRAFT });
@@ -650,8 +826,11 @@ describe('AttendanceService', () => {
       batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
       recordRepository.count.mockResolvedValue(0);
       sessionRepository.save.mockImplementation(async (input: any) => input);
+      auditLogsService.record.mockResolvedValue(undefined);
+      recordRepository.find.mockResolvedValue([]);
+      notificationService.sendNotification.mockResolvedValue(undefined);
 
-      const dto = { sessionId: SESSION_ID };
+      const dto = { sessionId: SESSION_ID, note: null };
 
       const result = await service.submitSession(dto as any, ACTOR_ID, {});
 
@@ -682,6 +861,299 @@ describe('AttendanceService', () => {
       await expect(
         service.submitSession({ sessionId: SESSION_ID } as any, ACTOR_ID, {}),
       ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('notifies students of attendance result after submission', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const session = buildSession({ status: AttendanceSessionStatus.DRAFT });
+      sessionRepository.findOne.mockResolvedValue(session);
+      recordRepository.count.mockResolvedValue(0);
+      sessionRepository.save.mockImplementation(async (input: any) => input);
+      auditLogsService.record.mockResolvedValue(undefined);
+      notificationService.sendNotification.mockResolvedValue(undefined);
+
+      const records = [
+        buildRecord({
+          studentId: STUDENT_ID,
+          status: AttendanceStatus.PRESENT,
+          student: buildStudent({ user: { id: ACTOR_ID } as any }),
+        }),
+        buildRecord({
+          studentId: STUDENT_2_ID,
+          status: AttendanceStatus.ABSENT,
+          student: buildStudent({ user: { id: ACTOR_ID } as any }),
+        }),
+      ];
+      recordRepository.find.mockResolvedValue(records);
+
+      await service.submitSession(
+        { sessionId: SESSION_ID, note: null },
+        ACTOR_ID,
+        {},
+      );
+
+      expect(notificationService.sendNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: ACTOR_ID,
+          eventKey: 'attendance.submitted',
+        }),
+      );
+      expect(notificationService.sendNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: ACTOR_ID,
+          eventKey: 'attendance.absence.recorded',
+        }),
+      );
+    });
+  });
+
+  describe('getReportOverview', () => {
+    it('returns aggregate attendance summary for submitted/locked sessions', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+
+      const records = [
+        buildRecord({ status: AttendanceStatus.PRESENT }),
+        buildRecord({ status: AttendanceStatus.PRESENT }),
+        buildRecord({ status: AttendanceStatus.ABSENT }),
+        buildRecord({ status: AttendanceStatus.LATE }),
+        buildRecord({ status: AttendanceStatus.EXCUSED }),
+        buildRecord({ status: null }),
+      ];
+      vi.mocked(recordRepository.createQueryBuilder).mockReturnValue(
+        buildQueryBuilderMock({
+          getMany: vi.fn().mockResolvedValue(records),
+        }),
+      );
+      sessionRepository.count.mockResolvedValue(2);
+
+      const result = await service.getReportOverview(
+        {},
+        ACTOR_ID,
+      );
+
+      expect(result.totalSessions).toBe(2);
+      expect(result.summary).toEqual({
+        totalRecords: 5,
+        present: 2,
+        absent: 1,
+        late: 1,
+        excused: 1,
+        unmarked: 1,
+        attended: 3,
+        attendanceRate: 60,
+      });
+    });
+  });
+
+  describe('getStudentReport', () => {
+    it('returns per-student attendance summary', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+
+      const records = [
+        buildRecord({ status: AttendanceStatus.PRESENT }),
+        buildRecord({ status: AttendanceStatus.PRESENT }),
+        buildRecord({ status: AttendanceStatus.ABSENT }),
+      ];
+      vi.mocked(recordRepository.createQueryBuilder).mockReturnValue(
+        buildQueryBuilderMock({
+          getMany: vi.fn().mockResolvedValue(records),
+        }),
+      );
+
+      const result = await service.getStudentReport(
+        STUDENT_ID,
+        {},
+        ACTOR_ID,
+      );
+
+      expect(result.studentId).toBe(STUDENT_ID);
+      expect(result.summary).toEqual({
+        totalRecords: 3,
+        present: 2,
+        absent: 1,
+        late: 0,
+        excused: 0,
+        unmarked: 0,
+        attended: 2,
+        attendanceRate: 66.67,
+      });
+    });
+
+    it('rejects when student views another student report with OWN scope', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.OWN);
+
+      await expect(
+        service.getStudentReport(STUDENT_2_ID, {}, ACTOR_ID),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+  });
+
+  describe('getAbsenceReport', () => {
+    it('returns absence records with pagination', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+
+      const records = [
+        buildRecord({ status: AttendanceStatus.ABSENT }),
+        buildRecord({ status: AttendanceStatus.ABSENT }),
+      ];
+      vi.mocked(recordRepository.createQueryBuilder).mockReturnValue(
+        buildQueryBuilderMock({
+          getManyAndCount: vi.fn().mockResolvedValue([records, 2]),
+        }),
+      );
+
+      const result = await service.getAbsenceReport({}, ACTOR_ID);
+
+      expect(result.pagination.total).toBe(2);
+      expect(result.items).toHaveLength(2);
+    });
+  });
+
+  describe('getLateReport', () => {
+    it('returns late records with pagination', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+
+      const records = [
+        buildRecord({ status: AttendanceStatus.LATE }),
+      ];
+      vi.mocked(recordRepository.createQueryBuilder).mockReturnValue(
+        buildQueryBuilderMock({
+          getManyAndCount: vi.fn().mockResolvedValue([records, 1]),
+        }),
+      );
+
+      const result = await service.getLateReport({}, ACTOR_ID);
+
+      expect(result.pagination.total).toBe(1);
+      expect(result.items).toHaveLength(1);
+    });
+  });
+
+  describe('getCourseReport', () => {
+    it('returns course attendance summary', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+
+      const records = [
+        buildRecord({ status: AttendanceStatus.PRESENT }),
+        buildRecord({ status: AttendanceStatus.PRESENT }),
+        buildRecord({ status: AttendanceStatus.ABSENT }),
+      ];
+      vi.mocked(recordRepository.createQueryBuilder).mockReturnValue(
+        buildQueryBuilderMock({
+          getMany: vi.fn().mockResolvedValue(records),
+        }),
+      );
+      sessionRepository.count.mockResolvedValue(1);
+
+      const result = await service.getCourseReport(
+        'course-1',
+        {},
+        ACTOR_ID,
+      );
+
+      expect(result.id).toBe('course-1');
+      expect(result.summary).toEqual({
+        totalRecords: 3,
+        present: 2,
+        absent: 1,
+        late: 0,
+        excused: 0,
+        unmarked: 0,
+        attended: 2,
+        attendanceRate: 66.67,
+      });
+    });
+  });
+
+  describe('getBatchReport', () => {
+    it('returns batch attendance summary', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+
+      const records = [
+        buildRecord({ status: AttendanceStatus.PRESENT }),
+        buildRecord({ status: AttendanceStatus.PRESENT }),
+        buildRecord({ status: AttendanceStatus.PRESENT }),
+      ];
+      vi.mocked(recordRepository.createQueryBuilder).mockReturnValue(
+        buildQueryBuilderMock({
+          getMany: vi.fn().mockResolvedValue(records),
+        }),
+      );
+      sessionRepository.count.mockResolvedValue(1);
+
+      const result = await service.getBatchReport('batch-1', {}, ACTOR_ID);
+
+      expect(result.id).toBe('batch-1');
+      expect(result.summary.attendanceRate).toBe(100);
+    });
+  });
+
+  describe('getTrainerReport', () => {
+    it('returns trainer attendance summary with ALL scope', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ALL);
+
+      const records = [
+        buildRecord({ status: AttendanceStatus.PRESENT }),
+        buildRecord({ status: AttendanceStatus.ABSENT }),
+      ];
+      vi.mocked(recordRepository.createQueryBuilder).mockReturnValue(
+        buildQueryBuilderMock({
+          getMany: vi.fn().mockResolvedValue(records),
+        }),
+      );
+      sessionRepository.count.mockResolvedValue(1);
+
+      const result = await service.getTrainerReport('trainer-1', {}, ACTOR_ID);
+
+      expect(result.trainerId).toBe('trainer-1');
+      expect(result.summary.attendanceRate).toBe(50);
+    });
+
+    it('rejects when trainer views another trainer report with OWN scope', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.OWN);
+      trainerRepository.findOne.mockResolvedValue({ id: ACTOR_ID });
+
+      await expect(
+        service.getTrainerReport('trainer-2', {}, ACTOR_ID),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+  });
+
+  describe('getTrends', () => {
+    it('returns attendance trends over time', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+
+      const rows = [
+        {
+          date: '2026-12-01',
+          present: '10',
+          absent: '2',
+          late: '1',
+          excused: '0',
+        },
+        {
+          date: '2026-12-02',
+          present: '12',
+          absent: '1',
+          late: '0',
+          excused: '0',
+        },
+      ];
+      vi.mocked(recordRepository.createQueryBuilder).mockReturnValue(
+        buildQueryBuilderMock({
+          getRawMany: vi.fn().mockResolvedValue(rows),
+        }),
+      );
+
+      const result = await service.getTrends({}, ACTOR_ID);
+
+      expect(result).toHaveLength(2);
+      expect(result[0].date).toBe('2026-12-01');
+      expect(result[0].attendanceRate).toBe(84.62);
+      expect(result[1].date).toBe('2026-12-02');
+      expect(result[1].attendanceRate).toBe(92.31);
     });
   });
 
@@ -771,6 +1243,8 @@ describe('AttendanceService', () => {
       sessionRepository.findOne.mockResolvedValue(session);
       sessionRepository.save.mockImplementation(async (input: any) => input);
       auditLogsService.record.mockResolvedValue(undefined);
+      recordRepository.find.mockResolvedValue([]);
+      notificationService.sendNotification.mockResolvedValue(undefined);
 
       const result = await service.cancelSession(SESSION_ID, ACTOR_ID, {});
 
@@ -785,6 +1259,34 @@ describe('AttendanceService', () => {
       expect(auditLogsService.record).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'ATTENDANCE_SESSION_CANCELLED' }),
         manager,
+      );
+    });
+
+    it('notifies students when session is cancelled', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const session = buildSession({ status: AttendanceSessionStatus.DRAFT });
+      sessionRepository.findOne.mockResolvedValue(session);
+      sessionRepository.save.mockImplementation(async (input: any) => input);
+      auditLogsService.record.mockResolvedValue(undefined);
+      notificationService.sendNotification.mockResolvedValue(undefined);
+
+      const records = [
+        buildRecord({
+          studentId: STUDENT_ID,
+          student: buildStudent({ user: { id: ACTOR_ID } as any }),
+        }),
+      ];
+      recordRepository.find.mockResolvedValue(records);
+
+      await service.cancelSession(SESSION_ID, ACTOR_ID, {});
+
+      expect(notificationService.sendNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: ACTOR_ID,
+          eventKey: 'attendance.session.cancelled',
+        }),
       );
     });
 
@@ -832,6 +1334,42 @@ describe('AttendanceService', () => {
           actionType: AttendanceActionType.CORRECTION,
           reason: 'Trainer error',
           changedBy: ACTOR_ID,
+        }),
+      );
+    });
+
+    it('notifies student when attendance is corrected', async () => {
+      dataScopeService.requireScope.mockResolvedValue(DataScope.ASSIGNED);
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+
+      const record = buildRecord({
+        status: AttendanceStatus.ABSENT,
+        studentId: STUDENT_ID,
+        student: buildStudent({ user: { id: ACTOR_ID } as any }),
+      });
+      recordRepository.findOne.mockResolvedValue(record);
+      sessionRepository.findOne.mockResolvedValue(
+        buildSession({ status: AttendanceSessionStatus.SUBMITTED }),
+      );
+      batchTrainerRepository.findOne.mockResolvedValue({} as BatchTrainer);
+      studentRepository.findOne.mockResolvedValue(
+        buildStudent({ user: { id: ACTOR_ID } as any }),
+      );
+      recordRepository.save.mockResolvedValue(record);
+      historyRepository.save.mockResolvedValue({});
+      auditLogsService.record.mockResolvedValue(undefined);
+      notificationService.sendNotification.mockResolvedValue(undefined);
+
+      await service.correctAttendance(
+        { recordId: record.id, status: AttendanceStatus.PRESENT, reason: 'Fixed' } as any,
+        ACTOR_ID,
+        {},
+      );
+
+      expect(notificationService.sendNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: ACTOR_ID,
+          eventKey: 'attendance.corrected',
         }),
       );
     });

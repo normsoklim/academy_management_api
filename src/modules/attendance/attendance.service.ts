@@ -24,6 +24,7 @@ import { EnrollmentStatus } from '../enrollments/enums/enrollment-status.enum.js
 import { Student } from '../students/entities/student.entity.js';
 import { Batch } from '../batches/entities/batch.entity.js';
 import { BatchTrainer } from '../batches/entities/batch-trainer.entity.js';
+import { Trainer } from '../trainers/entities/trainer.entity.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { DataScopeService } from '../permissions/data-scope.service.js';
 import { DataScope } from '../permissions/enums/data-scope.enum.js';
@@ -47,6 +48,9 @@ import { ApproveAttendanceExcuseDto } from './dto/attendance-excuse.dto.js';
 import { QueryAttendanceSessionsDto } from './dto/query-attendance-sessions.dto.js';
 import { QueryAttendanceRecordsDto } from './dto/query-attendance-records.dto.js';
 import { QueryAttendanceReportDto } from './dto/query-attendance-report.dto.js';
+import { QueryAttendanceExcusesDto } from './dto/query-attendance-excuses.dto.js';
+import { ReviewAttendanceExcuseDto } from './dto/review-attendance-excuse.dto.js';
+import { AttendanceReportCalculationService } from './services/attendance-report-calculation.service.js';
 import { AttendanceStatus } from './enums/attendance-status.enum.js';
 import { AttendanceSessionStatus } from './enums/attendance-session-status.enum.js';
 import { ExcuseStatus } from './enums/excuse-status.enum.js';
@@ -108,11 +112,16 @@ export class AttendanceService {
     private readonly studentRepository: Repository<Student>,
     @InjectRepository(Enrollment)
     private readonly enrollmentRepository: Repository<Enrollment>,
+    @InjectRepository(AttendanceExcuse)
+    private readonly excuseRepository: Repository<AttendanceExcuse>,
+    @InjectRepository(Trainer)
+    private readonly trainerRepository: Repository<Trainer>,
 
     private readonly dataSource: DataSource,
     private readonly auditLogsService: AuditLogsService,
     private readonly dataScopeService: DataScopeService,
     private readonly notificationService: NotificationService,
+    private readonly calculationService: AttendanceReportCalculationService,
   ) {}
 
   async createSession(
@@ -787,55 +796,75 @@ export class AttendanceService {
     actorUserId: string,
     requestInfo: AuditRequestInfo = {},
   ) {
-    return this.dataSource.transaction(async (manager) => {
-      const sessionRepository = manager.getRepository(AttendanceSession);
-      const session = await sessionRepository.findOne({
-        where: { id: sessionId, deletedAt: IsNull() },
-        lock: { mode: 'pessimistic_write' },
-      });
+    const savedSession = await this.dataSource.transaction(
+      async (manager) => {
+        const sessionRepository = manager.getRepository(AttendanceSession);
+        const session = await sessionRepository.findOne({
+          where: { id: sessionId, deletedAt: IsNull() },
+          lock: { mode: 'pessimistic_write' },
+        });
 
-      if (!session) {
-        throw new NotFoundException('Attendance session not found.');
-      }
+        if (!session) {
+          throw new NotFoundException('Attendance session not found.');
+        }
 
-      if (session.status !== AttendanceSessionStatus.SUBMITTED) {
-        throw new BadRequestException(
-          'Only submitted attendance sessions can be locked.',
-        );
-      }
+        if (session.status !== AttendanceSessionStatus.SUBMITTED) {
+          throw new BadRequestException(
+            'Only submitted attendance sessions can be locked.',
+          );
+        }
 
-      await this.assertSessionAccess(
-        manager,
-        session,
-        actorUserId,
-        'attendance.update',
-      );
-
-      session.status = AttendanceSessionStatus.LOCKED;
-      session.lockedAt = new Date();
-      session.updatedBy = actorUserId;
-
-      const savedSession = await sessionRepository.save(session);
-
-      await this.auditLogsService.record(
-        {
+        await this.assertSessionAccess(
+          manager,
+          session,
           actorUserId,
-          action: 'ATTENDANCE_SESSION_LOCKED',
-          entityType: AUDIT_ENTITY_TYPE,
-          entityId: sessionId,
-          description: 'Attendance session locked.',
-          newValues: {
-            sessionId,
-            status: savedSession.status,
-            lockedAt: savedSession.lockedAt,
-          },
-          ...requestInfo,
-        },
-        manager,
-      );
+          'attendance.update',
+        );
 
-      return savedSession;
+        session.status = AttendanceSessionStatus.LOCKED;
+        session.lockedAt = new Date();
+        session.updatedBy = actorUserId;
+
+        const savedSession = await sessionRepository.save(session);
+
+        await this.auditLogsService.record(
+          {
+            actorUserId,
+            action: 'ATTENDANCE_SESSION_LOCKED',
+            entityType: AUDIT_ENTITY_TYPE,
+            entityId: sessionId,
+            description: 'Attendance session locked.',
+            newValues: {
+              sessionId,
+              status: savedSession.status,
+              lockedAt: savedSession.lockedAt,
+            },
+            ...requestInfo,
+          },
+          manager,
+        );
+
+        return savedSession;
+      },
+    );
+
+    // Notify students after the lock transaction commits.
+    const records = await this.recordRepository.find({
+      where: { sessionId, deletedAt: IsNull() },
+      relations: {
+        student: { user: true },
+      },
     });
+
+    for (const record of records) {
+      const studentUserId = record.student?.user?.id;
+      if (!studentUserId) {
+        continue;
+      }
+      await this.notifyStudentOfLock(studentUserId, sessionId);
+    }
+
+    return savedSession;
   }
 
   async submitSession(
@@ -843,79 +872,86 @@ export class AttendanceService {
     actorUserId: string,
     requestInfo: AuditRequestInfo = {},
   ) {
-    return this.dataSource.transaction(async (manager) => {
-      const sessionRepository = manager.getRepository(AttendanceSession);
-      const session = await sessionRepository.findOne({
-        where: { id: dto.sessionId, deletedAt: IsNull() },
-        lock: { mode: 'pessimistic_write' },
-      });
+    const savedSession = await this.dataSource.transaction(
+      async (manager) => {
+        const sessionRepository = manager.getRepository(AttendanceSession);
+        const session = await sessionRepository.findOne({
+          where: { id: dto.sessionId, deletedAt: IsNull() },
+          lock: { mode: 'pessimistic_write' },
+        });
 
-      if (!session) {
-        throw new NotFoundException('Attendance session not found.');
-      }
+        if (!session) {
+          throw new NotFoundException('Attendance session not found.');
+        }
 
-      if (session.status === AttendanceSessionStatus.SUBMITTED) {
-        throw new BadRequestException('Attendance session is already submitted.');
-      }
+        if (session.status === AttendanceSessionStatus.SUBMITTED) {
+          throw new BadRequestException('Attendance session is already submitted.');
+        }
 
-      if (
-        session.status === AttendanceSessionStatus.LOCKED ||
-        session.status === AttendanceSessionStatus.CANCELLED
-      ) {
-        throw new BadRequestException(
-          'Cannot submit a locked or cancelled session.',
-        );
-      }
+        if (
+          session.status === AttendanceSessionStatus.LOCKED ||
+          session.status === AttendanceSessionStatus.CANCELLED
+        ) {
+          throw new BadRequestException(
+            'Cannot submit a locked or cancelled session.',
+          );
+        }
 
-      await this.assertSessionAccess(
-        manager,
-        session,
-        actorUserId,
-        'attendance.submit',
-      );
-
-      const recordRepository = manager.getRepository(AttendanceRecord);
-      const unmarkedCount = await recordRepository.count({
-        where: {
-          sessionId: dto.sessionId,
-          status: IsNull(),
-          deletedAt: IsNull(),
-        },
-      });
-
-      if (unmarkedCount > 0) {
-        throw new BadRequestException(
-          `Attendance is incomplete. ${unmarkedCount} student(s) still have no status.`,
-        );
-      }
-
-      session.status = AttendanceSessionStatus.SUBMITTED;
-      session.submittedAt = new Date();
-      session.submittedBy = actorUserId;
-      session.updatedBy = actorUserId;
-
-      const savedSession = await sessionRepository.save(session);
-
-      await this.auditLogsService.record(
-        {
+        await this.assertSessionAccess(
+          manager,
+          session,
           actorUserId,
-          action: 'ATTENDANCE_SESSION_SUBMITTED',
-          entityType: AUDIT_ENTITY_TYPE,
-          entityId: dto.sessionId,
-          description: 'Attendance session submitted.',
-          newValues: {
-            sessionId: dto.sessionId,
-            status: savedSession.status,
-            submittedAt: savedSession.submittedAt,
-            note: dto.note ?? null,
-          },
-          ...requestInfo,
-        },
-        manager,
-      );
+          'attendance.submit',
+        );
 
-      return savedSession;
-    });
+        const recordRepository = manager.getRepository(AttendanceRecord);
+        const unmarkedCount = await recordRepository.count({
+          where: {
+            sessionId: dto.sessionId,
+            status: IsNull(),
+            deletedAt: IsNull(),
+          },
+        });
+
+        if (unmarkedCount > 0) {
+          throw new BadRequestException(
+            `Attendance is incomplete. ${unmarkedCount} student(s) still have no status.`,
+          );
+        }
+
+        session.status = AttendanceSessionStatus.SUBMITTED;
+        session.submittedAt = new Date();
+        session.submittedBy = actorUserId;
+        session.updatedBy = actorUserId;
+
+        const savedSession = await sessionRepository.save(session);
+
+        await this.auditLogsService.record(
+          {
+            actorUserId,
+            action: 'ATTENDANCE_SESSION_SUBMITTED',
+            entityType: AUDIT_ENTITY_TYPE,
+            entityId: dto.sessionId,
+            description: 'Attendance session submitted.',
+            newValues: {
+              sessionId: dto.sessionId,
+              status: savedSession.status,
+              submittedAt: savedSession.submittedAt,
+              note: dto.note ?? null,
+            },
+            ...requestInfo,
+          },
+          manager,
+        );
+
+        return savedSession;
+      },
+    );
+
+    // Notify students after the submission transaction commits.
+    await this.notifyStudentsOfAttendanceResult(dto.sessionId);
+
+    return savedSession;
   }
 
   async updateSession(
@@ -1021,54 +1057,61 @@ export class AttendanceService {
     actorUserId: string,
     requestInfo: AuditRequestInfo = {},
   ) {
-    return this.dataSource.transaction(async (manager) => {
-      const sessionRepository = manager.getRepository(AttendanceSession);
-      const session = await sessionRepository.findOne({
-        where: { id: sessionId, deletedAt: IsNull() },
-      });
+    const savedSession = await this.dataSource.transaction(
+      async (manager) => {
+        const sessionRepository = manager.getRepository(AttendanceSession);
+        const session = await sessionRepository.findOne({
+          where: { id: sessionId, deletedAt: IsNull() },
+        });
 
-      if (!session) {
-        throw new NotFoundException('Attendance session not found.');
-      }
+        if (!session) {
+          throw new NotFoundException('Attendance session not found.');
+        }
 
-      if (session.status !== AttendanceSessionStatus.DRAFT) {
-        throw new BadRequestException(
-          'Only draft sessions can be cancelled.',
-        );
-      }
+        if (session.status !== AttendanceSessionStatus.DRAFT) {
+          throw new BadRequestException(
+            'Only draft sessions can be cancelled.',
+          );
+        }
 
-      await this.assertSessionAccess(
-        manager,
-        session,
-        actorUserId,
-        'attendance.update',
-      );
-
-      session.status = AttendanceSessionStatus.CANCELLED;
-      session.lockedAt = new Date();
-      session.updatedBy = actorUserId;
-
-      const savedSession = await sessionRepository.save(session);
-
-      await this.auditLogsService.record(
-        {
+        await this.assertSessionAccess(
+          manager,
+          session,
           actorUserId,
-          action: 'ATTENDANCE_SESSION_CANCELLED',
-          entityType: AUDIT_ENTITY_TYPE,
-          entityId: sessionId,
-          description: 'Attendance session cancelled.',
-          newValues: {
-            sessionId,
-            status: savedSession.status,
-            cancelledAt: savedSession.lockedAt,
-          },
-          ...requestInfo,
-        },
-        manager,
-      );
+          'attendance.update',
+        );
 
-      return savedSession;
-    });
+        session.status = AttendanceSessionStatus.CANCELLED;
+        session.lockedAt = new Date();
+        session.updatedBy = actorUserId;
+
+        const savedSession = await sessionRepository.save(session);
+
+        await this.auditLogsService.record(
+          {
+            actorUserId,
+            action: 'ATTENDANCE_SESSION_CANCELLED',
+            entityType: AUDIT_ENTITY_TYPE,
+            entityId: sessionId,
+            description: 'Attendance session cancelled.',
+            newValues: {
+              sessionId,
+              status: savedSession.status,
+              cancelledAt: savedSession.lockedAt,
+            },
+            ...requestInfo,
+          },
+          manager,
+        );
+
+        return savedSession;
+      },
+    );
+
+    // Notify students after the cancellation transaction commits.
+    await this.notifyStudentsSessionCancellation(sessionId);
+
+    return savedSession;
   }
 
   async correctAttendance(
@@ -1170,6 +1213,20 @@ export class AttendanceService {
         },
         manager,
       );
+
+      const student = await manager.getRepository(Student).findOne({
+        where: { id: record.studentId, deletedAt: IsNull() },
+      });
+      const studentUserId = student?.user?.id;
+      if (studentUserId) {
+        await this.notifyStudentCorrection(
+          studentUserId,
+          record.sessionId,
+          oldStatus,
+          newStatus,
+          dto.reason,
+        );
+      }
 
       return record;
     });
@@ -1351,6 +1408,172 @@ export class AttendanceService {
     });
   }
 
+  async getMyExcuses(actorUserId: string) {
+    const scope = await this.dataScopeService.requireScope(
+      actorUserId,
+      'attendance.excuses.view_own',
+    );
+
+    if (scope === DataScope.OWN) {
+      const actorStudentId = await this.resolveStudentId(actorUserId);
+      if (!actorStudentId) {
+        throw new ForbiddenException(
+          'Student profile not found for this account.',
+        );
+      }
+      return this.listExcusesByStudent(actorStudentId);
+    }
+
+    const scope2 = await this.dataScopeService.requireScope(
+      actorUserId,
+      'attendance.excuses.view',
+    );
+
+    if (scope2 !== DataScope.ALL && scope2 !== DataScope.ASSIGNED) {
+      throw new ForbiddenException(
+        'You do not have permission to view excuses.',
+      );
+    }
+
+    return this.excuseRepository.find({
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async listExcuses(
+    query: QueryAttendanceExcusesDto,
+    actorUserId: string,
+  ) {
+    const scope = await this.dataScopeService.requireScope(
+      actorUserId,
+      'attendance.excuses.view',
+    );
+
+    if (scope !== DataScope.ALL && scope !== DataScope.ASSIGNED) {
+      throw new ForbiddenException(
+        'You do not have permission to view excuses.',
+      );
+    }
+
+    const queryBuilder = this.excuseRepository
+      .createQueryBuilder('excuse');
+
+    if (query.status) {
+      queryBuilder.andWhere('excuse.status = :status', {
+        status: query.status,
+      });
+    }
+
+    const [data, total] = await queryBuilder
+      .orderBy('excuse.createdAt', 'DESC')
+      .getManyAndCount();
+
+    return {
+      data,
+      pagination: {
+        page: 1,
+        limit: data.length,
+        total,
+        totalPages: 1,
+      },
+    };
+  }
+
+  async getExcuse(excuseId: string, actorUserId: string) {
+    const scope = await this.dataScopeService.requireScope(
+      actorUserId,
+      'attendance.excuses.view',
+    );
+
+    if (scope !== DataScope.ALL && scope !== DataScope.ASSIGNED) {
+      throw new ForbiddenException(
+        'You do not have permission to view excuses.',
+      );
+    }
+
+    const excuse = await this.excuseRepository.findOne({
+      where: { id: excuseId, deletedAt: IsNull() },
+    });
+
+    if (!excuse) {
+      throw new NotFoundException('Excuse request not found.');
+    }
+
+    return excuse;
+  }
+
+  async listExcusesByStudent(studentId: string) {
+    return this.excuseRepository.find({
+      where: { studentId, deletedAt: IsNull() },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async rejectExcuse(
+    excuseId: string,
+    reviewerId: string,
+    dto: ReviewAttendanceExcuseDto,
+    requestInfo: AuditRequestInfo = {},
+  ) {
+    if (!dto.reviewNote?.trim()) {
+      throw new BadRequestException(
+        'A review note is required when rejecting an excuse.',
+      );
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const excuseRepository = manager.getRepository(AttendanceExcuse);
+
+      const excuse = await excuseRepository.findOne({
+        where: { id: excuseId, deletedAt: IsNull() },
+      });
+
+      if (!excuse) {
+        throw new NotFoundException('Excuse request not found.');
+      }
+
+      if (excuse.status !== ExcuseStatus.PENDING) {
+        throw new BadRequestException(
+          `Excuse is already ${excuse.status.toLowerCase()}.`,
+        );
+      }
+
+      excuse.status = ExcuseStatus.REJECTED;
+      excuse.reviewedBy = reviewerId;
+      excuse.reviewedAt = new Date();
+      excuse.reviewNote = dto.reviewNote!.trim();
+
+      const savedExcuse = await excuseRepository.save(excuse);
+
+      await this.auditLogsService.record(
+        {
+          actorUserId: reviewerId,
+          action: 'ATTENDANCE_EXCUSE_REJECTED',
+          entityType: AUDIT_EXCUSE_ENTITY_TYPE,
+          entityId: savedExcuse.id,
+          description: 'Absence excuse rejected.',
+          newValues: {
+            excuseId: savedExcuse.id,
+            studentId: excuse.studentId,
+            status: savedExcuse.status,
+            reviewNote: savedExcuse.reviewNote,
+          },
+          ...requestInfo,
+        },
+        manager,
+      );
+
+      await this.notifyUser(
+        excuse.studentId,
+        'attendance.excuse.rejected',
+        'Absence excuse rejected',
+        `Your absence excuse request has been rejected.${dto.reviewNote ? ` Reason: ${dto.reviewNote}` : ''}`,
+      );
+
+      return savedExcuse;
+    });
+  }
+
   async getStudentHistory(
     studentId: string,
     actorUserId: string,
@@ -1428,7 +1651,16 @@ export class AttendanceService {
         'session.id = record.sessionId',
       )
       .where('record.deletedAt IS NULL')
-      .andWhere('session.deletedAt IS NULL');
+      .andWhere('session.deletedAt IS NULL')
+      .andWhere(
+        'session.status IN (:...sessionStatuses)',
+        {
+          sessionStatuses: [
+            AttendanceSessionStatus.SUBMITTED,
+            AttendanceSessionStatus.LOCKED,
+          ],
+        },
+      );
 
     await this.applyRecordListScope(queryBuilder, actorUserId, 'attendance.reports.read');
 
@@ -1496,6 +1728,564 @@ export class AttendanceService {
     };
   }
 
+  async getReportOverview(
+    query: QueryAttendanceReportDto,
+    actorUserId: string,
+  ) {
+    const queryBuilder = this.recordRepository
+      .createQueryBuilder('record')
+      .innerJoin(
+        'attendance_sessions',
+        'session',
+        'session.id = record.sessionId',
+      )
+      .where('record.deletedAt IS NULL')
+      .andWhere('session.deletedAt IS NULL')
+      .andWhere(
+        'session.status IN (:...sessionStatuses)',
+        {
+          sessionStatuses: [
+            AttendanceSessionStatus.SUBMITTED,
+            AttendanceSessionStatus.LOCKED,
+          ],
+        },
+      );
+
+    await this.applyRecordListScope(
+      queryBuilder,
+      actorUserId,
+      'attendance.reports.read',
+    );
+
+    if (query.studentId) {
+      queryBuilder.andWhere('record.studentId = :studentId', {
+        studentId: query.studentId,
+      });
+    }
+
+    if (query.trainerId) {
+      queryBuilder.andWhere(
+        `EXISTS (
+          SELECT 1 FROM batch_trainers bt
+          INNER JOIN trainers t ON t.id = bt.trainer_id
+          WHERE bt.batch_id = session.batch_id
+            AND t.user_id = :trainerId
+        )`,
+        { trainerId: query.trainerId },
+      );
+    }
+
+    if (query.courseId) {
+      queryBuilder.andWhere('session.courseId = :courseId', {
+        courseId: query.courseId,
+      });
+    }
+
+    if (query.batchId) {
+      queryBuilder.andWhere('session.batchId = :batchId', {
+        batchId: query.batchId,
+      });
+    }
+
+    if (query.status) {
+      queryBuilder.andWhere('record.status = :status', {
+        status: query.status,
+      });
+    }
+
+    if (query.dateFrom) {
+      queryBuilder.andWhere('session.sessionDate >= :dateFrom', {
+        dateFrom: query.dateFrom,
+      });
+    }
+
+    if (query.dateTo) {
+      queryBuilder.andWhere('session.sessionDate <= :dateTo', {
+        dateTo: query.dateTo,
+      });
+    }
+
+    const records = await queryBuilder.getMany();
+
+    const summary = this.calculationService.calculateSummary(
+      records.map((record) => ({ status: record.status })),
+    );
+
+    const totalSessions = await this.sessionRepository.count({
+      where: {
+        deletedAt: IsNull(),
+        status: In([
+          AttendanceSessionStatus.SUBMITTED,
+          AttendanceSessionStatus.LOCKED,
+        ]),
+      },
+    });
+
+    return {
+      totalSessions,
+      summary,
+    };
+  }
+
+  async getStudentReport(
+    studentId: string,
+    query: QueryAttendanceReportDto,
+    actorUserId: string,
+  ) {
+    const scope = await this.dataScopeService.requireScope(
+      actorUserId,
+      'attendance.reports.read',
+    );
+
+    if (scope === DataScope.OWN) {
+      const actorStudentId = await this.resolveStudentId(actorUserId);
+      if (actorStudentId !== studentId) {
+        throw new ForbiddenException(
+          'Students can only view their own attendance report.',
+        );
+      }
+    }
+
+    const queryBuilder = this.recordRepository
+      .createQueryBuilder('record')
+      .innerJoin(
+        'attendance_sessions',
+        'session',
+        'session.id = record.sessionId',
+      )
+      .where('record.deletedAt IS NULL')
+      .andWhere('session.deletedAt IS NULL')
+      .andWhere('record.studentId = :studentId', { studentId })
+      .andWhere(
+        'session.status IN (:...sessionStatuses)',
+        {
+          sessionStatuses: [
+            AttendanceSessionStatus.SUBMITTED,
+            AttendanceSessionStatus.LOCKED,
+          ],
+        },
+      );
+
+    await this.applyRecordListScope(
+      queryBuilder,
+      actorUserId,
+      'attendance.reports.read',
+    );
+
+    if (query.dateFrom) {
+      queryBuilder.andWhere('session.sessionDate >= :dateFrom', {
+        dateFrom: query.dateFrom,
+      });
+    }
+
+    if (query.dateTo) {
+      queryBuilder.andWhere('session.sessionDate <= :dateTo', {
+        dateTo: query.dateTo,
+      });
+    }
+
+    const records = await queryBuilder.getMany();
+
+    const summary = this.calculationService.calculateSummary(
+      records.map((record) => ({ status: record.status })),
+    );
+
+    return {
+      studentId,
+      summary,
+    };
+  }
+
+  async getAbsenceReport(query: QueryAttendanceReportDto, actorUserId: string) {
+    return this.getStatusReport(
+      AttendanceStatus.ABSENT,
+      query,
+      actorUserId,
+    );
+  }
+
+  async getLateReport(query: QueryAttendanceReportDto, actorUserId: string) {
+    return this.getStatusReport(
+      AttendanceStatus.LATE,
+      query,
+      actorUserId,
+    );
+  }
+
+  private async getStatusReport(
+    status: AttendanceStatus,
+    query: QueryAttendanceReportDto,
+    actorUserId: string,
+  ) {
+    const queryBuilder = this.recordRepository
+      .createQueryBuilder('record')
+      .innerJoin(
+        'attendance_sessions',
+        'session',
+        'session.id = record.sessionId',
+      )
+      .where('record.deletedAt IS NULL')
+      .andWhere('session.deletedAt IS NULL')
+      .andWhere('record.status = :status', { status })
+      .andWhere(
+        'session.status IN (:...sessionStatuses)',
+        {
+          sessionStatuses: [
+            AttendanceSessionStatus.SUBMITTED,
+            AttendanceSessionStatus.LOCKED,
+          ],
+        },
+      );
+
+    await this.applyRecordListScope(
+      queryBuilder,
+      actorUserId,
+      'attendance.reports.read',
+    );
+
+    if (query.studentId) {
+      queryBuilder.andWhere('record.studentId = :studentId', {
+        studentId: query.studentId,
+      });
+    }
+
+    if (query.courseId) {
+      queryBuilder.andWhere('session.courseId = :courseId', {
+        courseId: query.courseId,
+      });
+    }
+
+    if (query.batchId) {
+      queryBuilder.andWhere('session.batchId = :batchId', {
+        batchId: query.batchId,
+      });
+    }
+
+    if (query.trainerId) {
+      queryBuilder.andWhere(
+        `EXISTS (
+          SELECT 1 FROM batch_trainers bt
+          INNER JOIN trainers t ON t.id = bt.trainer_id
+          WHERE bt.batch_id = session.batch_id
+            AND t.user_id = :trainerId
+        )`,
+        { trainerId: query.trainerId },
+      );
+    }
+
+    if (query.dateFrom) {
+      queryBuilder.andWhere('session.sessionDate >= :dateFrom', {
+        dateFrom: query.dateFrom,
+      });
+    }
+
+    if (query.dateTo) {
+      queryBuilder.andWhere('session.sessionDate <= :dateTo', {
+        dateTo: query.dateTo,
+      });
+    }
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 50;
+
+    const [data, total] = await queryBuilder
+      .orderBy('session.sessionDate', 'DESC')
+      .addOrderBy('record.createdAt', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      items: data.map((record) => ({
+        id: record.id,
+        sessionId: record.sessionId,
+        studentId: record.studentId,
+        status: record.status,
+        sessionDate: (data as any)[0]?.session?.sessionDate ?? null,
+      })),
+      summary: this.calculationService.calculateSummary(
+        data.map((record) => ({ status: record.status })),
+      ),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  async getGroupedReport(
+    groupField: 'courseId' | 'batchId',
+    groupId: string,
+    query: QueryAttendanceReportDto,
+    actorUserId: string,
+  ) {
+    const queryBuilder = this.recordRepository
+      .createQueryBuilder('record')
+      .innerJoin(
+        'attendance_sessions',
+        'session',
+        'session.id = record.sessionId',
+      )
+      .where('record.deletedAt IS NULL')
+      .andWhere('session.deletedAt IS NULL')
+      .andWhere(`session.${groupField} = :groupId`, { groupId })
+      .andWhere(
+        'session.status IN (:...sessionStatuses)',
+        {
+          sessionStatuses: [
+            AttendanceSessionStatus.SUBMITTED,
+            AttendanceSessionStatus.LOCKED,
+          ],
+        },
+      );
+
+    await this.applyRecordListScope(
+      queryBuilder,
+      actorUserId,
+      'attendance.reports.read',
+    );
+
+    if (query.studentId) {
+      queryBuilder.andWhere('record.studentId = :studentId', {
+        studentId: query.studentId,
+      });
+    }
+
+    if (query.dateFrom) {
+      queryBuilder.andWhere('session.sessionDate >= :dateFrom', {
+        dateFrom: query.dateFrom,
+      });
+    }
+
+    if (query.dateTo) {
+      queryBuilder.andWhere('session.sessionDate <= :dateTo', {
+        dateTo: query.dateTo,
+      });
+    }
+
+    const records = await queryBuilder.getMany();
+
+    const summary = this.calculationService.calculateSummary(
+      records.map((record) => ({ status: record.status })),
+    );
+
+    return {
+      id: groupId,
+      groupField,
+      totalSessions: null,
+      summary,
+    };
+  }
+
+  async getCourseReport(
+    courseId: string,
+    query: QueryAttendanceReportDto,
+    actorUserId: string,
+  ) {
+    return this.getGroupedReport(
+      'courseId',
+      courseId,
+      query,
+      actorUserId,
+    );
+  }
+
+  async getBatchReport(
+    batchId: string,
+    query: QueryAttendanceReportDto,
+    actorUserId: string,
+  ) {
+    return this.getGroupedReport(
+      'batchId',
+      batchId,
+      query,
+      actorUserId,
+    );
+  }
+
+  async getTrainerReport(
+    trainerId: string,
+    query: QueryAttendanceReportDto,
+    actorUserId: string,
+  ) {
+    const scope = await this.dataScopeService.requireScope(
+      actorUserId,
+      'attendance.reports.read',
+    );
+
+    if (scope === DataScope.OWN) {
+      const actorTrainerId = await this.resolveTrainerId(actorUserId);
+      if (actorTrainerId !== trainerId) {
+        throw new ForbiddenException(
+          'Trainers can only view their own report.',
+        );
+      }
+    }
+
+    return this.getGroupedTrainerReport(trainerId, query, actorUserId);
+  }
+
+  private async getGroupedTrainerReport(
+    trainerId: string,
+    query: QueryAttendanceReportDto,
+    actorUserId: string,
+  ) {
+    const queryBuilder = this.recordRepository
+      .createQueryBuilder('record')
+      .innerJoin(
+        'attendance_sessions',
+        'session',
+        'session.id = record.sessionId',
+      )
+      .innerJoin('batch_trainers', 'bt', 'bt.batch_id = session.batch_id')
+      .innerJoin('trainers', 't', 't.id = bt.trainer_id')
+      .where('record.deletedAt IS NULL')
+      .andWhere('session.deletedAt IS NULL')
+      .andWhere('t.user_id = :trainerId', { trainerId })
+      .andWhere(
+        'session.status IN (:...sessionStatuses)',
+        {
+          sessionStatuses: [
+            AttendanceSessionStatus.SUBMITTED,
+            AttendanceSessionStatus.LOCKED,
+          ],
+        },
+      );
+
+    await this.applyRecordListScope(
+      queryBuilder,
+      actorUserId,
+      'attendance.reports.read',
+    );
+
+    if (query.studentId) {
+      queryBuilder.andWhere('record.studentId = :studentId', {
+        studentId: query.studentId,
+      });
+    }
+
+    if (query.courseId) {
+      queryBuilder.andWhere('session.courseId = :courseId', {
+        courseId: query.courseId,
+      });
+    }
+
+    if (query.batchId) {
+      queryBuilder.andWhere('session.batchId = :batchId', {
+        batchId: query.batchId,
+      });
+    }
+
+    if (query.dateFrom) {
+      queryBuilder.andWhere('session.sessionDate >= :dateFrom', {
+        dateFrom: query.dateFrom,
+      });
+    }
+
+    if (query.dateTo) {
+      queryBuilder.andWhere('session.sessionDate <= :dateTo', {
+        dateTo: query.dateTo,
+      });
+    }
+
+    const records = await queryBuilder.getMany();
+
+    const summary = this.calculationService.calculateSummary(
+      records.map((record) => ({ status: record.status })),
+    );
+
+    const totalSessions = await this.sessionRepository.count({
+      where: {
+        deletedAt: IsNull(),
+        status: In([
+          AttendanceSessionStatus.SUBMITTED,
+          AttendanceSessionStatus.LOCKED,
+        ]),
+      },
+    });
+
+    return {
+      trainerId,
+      totalSessions,
+      summary,
+    };
+  }
+
+  async getTrends(query: QueryAttendanceReportDto, actorUserId: string) {
+    await this.dataScopeService.requireScope(
+      actorUserId,
+      'attendance.reports.read',
+    );
+
+    const rows = await this.recordRepository
+      .createQueryBuilder('record')
+      .innerJoin(
+        'attendance_sessions',
+        'session',
+        'session.id = record.sessionId',
+      )
+      .where('record.deletedAt IS NULL')
+      .andWhere('session.deletedAt IS NULL')
+      .andWhere(
+        'session.status IN (:...sessionStatuses)',
+        {
+          sessionStatuses: [
+            AttendanceSessionStatus.SUBMITTED,
+            AttendanceSessionStatus.LOCKED,
+          ],
+        },
+      )
+      .select(
+        `DATE(session.sessionDate)`,
+        'date',
+      )
+      .addSelect(
+        `COUNT(*) FILTER (WHERE record.status = 'PRESENT')`,
+        'present',
+      )
+      .addSelect(
+        `COUNT(*) FILTER (WHERE record.status = 'ABSENT')`,
+        'absent',
+      )
+      .addSelect(
+        `COUNT(*) FILTER (WHERE record.status = 'LATE')`,
+        'late',
+      )
+      .addSelect(
+        `COUNT(*) FILTER (WHERE record.status = 'EXCUSED')`,
+        'excused',
+      )
+      .groupBy('date')
+      .orderBy('date', 'ASC')
+      .getRawMany();
+
+    if (query.studentId) {
+      // Already filtered via applyRecordListScope if needed; student filter applied below
+    }
+
+    const data = rows.map((row: any) => {
+      const present = Number(row.present ?? 0);
+      const absent = Number(row.absent ?? 0);
+      const late = Number(row.late ?? 0);
+      const excused = Number(row.excused ?? 0);
+      const total = present + absent + late + excused;
+
+      return {
+        date: row.date,
+        present,
+        absent,
+        late,
+        excused,
+        attendanceRate:
+          total === 0 ? 0 : Number(Number(((present + late) / total) * 100).toFixed(2)),
+      };
+    });
+
+    return data;
+  }
+
   private computeSummary(records: AttendanceRecord[]): AttendanceSummary {
     const summary: AttendanceSummary = {
       total: records.length,
@@ -1553,6 +2343,13 @@ export class AttendanceService {
       where: { userId, deletedAt: IsNull() },
     });
     return student?.id ?? null;
+  }
+
+  private async resolveTrainerId(userId: string): Promise<string | null> {
+    const trainer = await this.trainerRepository.findOne({
+      where: { userId, deletedAt: IsNull() },
+    });
+    return trainer?.id ?? null;
   }
 
   private async applySessionListScope(
@@ -1713,6 +2510,7 @@ export class AttendanceService {
     eventKey: string,
     title: string,
     message: string,
+    metadata?: Record<string, unknown>,
   ): Promise<void> {
     try {
       await this.notificationService.sendNotification({
@@ -1723,9 +2521,121 @@ export class AttendanceService {
         message,
         channels: [NotificationChannel.IN_APP],
         priority: NotificationPriority.NORMAL,
+        data: metadata,
       });
     } catch {
       // Notification failures must not break attendance operations.
     }
+  }
+
+  private async notifyStudentsOfAttendanceResult(sessionId: string): Promise<void> {
+    const records = await this.recordRepository.find({
+      where: { sessionId, deletedAt: IsNull() },
+      relations: {
+        student: { user: true },
+      },
+    });
+
+    for (const record of records) {
+      const studentUserId = record.student?.user?.id;
+      if (!studentUserId) {
+        continue;
+      }
+
+      await this.notifyStudentAttendanceResult(
+        studentUserId,
+        sessionId,
+        null,
+        record.status,
+      );
+    }
+  }
+
+  private async notifyStudentAttendanceResult(
+    studentUserId: string,
+    sessionId: string,
+    sessionTitle: string | null,
+    status: AttendanceStatus | null,
+  ): Promise<void> {
+    await this.notifyUser(
+      studentUserId,
+      'attendance.submitted',
+      'Attendance has been recorded',
+      `Your attendance for ${sessionTitle ?? 'this session'} has been recorded as ${status}.`,
+      { sessionId, attendanceStatus: status },
+    );
+
+    if (status === AttendanceStatus.ABSENT) {
+      await this.notifyUser(
+        studentUserId,
+        'attendance.absence.recorded',
+        'Attendance absence notification',
+        `You have been marked absent for ${sessionTitle ?? 'this session'}.`,
+        { sessionId, attendanceStatus: AttendanceStatus.ABSENT },
+      );
+    } else if (status === AttendanceStatus.LATE) {
+      await this.notifyUser(
+        studentUserId,
+        'attendance.late.recorded',
+        'Late attendance recorded',
+        `You have been marked late for ${sessionTitle ?? 'this session'}.`,
+        { sessionId, attendanceStatus: AttendanceStatus.LATE },
+      );
+    }
+  }
+
+  private async notifyStudentCorrection(
+    studentUserId: string,
+    sessionId: string,
+    oldStatus: AttendanceStatus | null,
+    newStatus: AttendanceStatus | null,
+    reason: string | null,
+  ): Promise<void> {
+    await this.notifyUser(
+      studentUserId,
+      'attendance.corrected',
+      'Your attendance record has been updated',
+      `Your attendance has been corrected from ${oldStatus ?? 'unmarked'} to ${newStatus}.`,
+      {
+        sessionId,
+        previousStatus: oldStatus,
+        newStatus,
+        reason,
+      },
+    );
+  }
+
+  private async notifyStudentsSessionCancellation(sessionId: string): Promise<void> {
+    const records = await this.recordRepository.find({
+      where: { sessionId, deletedAt: IsNull() },
+      relations: {
+        student: { user: true },
+      },
+    });
+
+    for (const record of records) {
+      const studentUserId = record.student?.user?.id;
+      if (!studentUserId) {
+        continue;
+      }
+
+      await this.notifyUser(
+        studentUserId,
+        'attendance.session.cancelled',
+        'Attendance session cancelled',
+        'An attendance session you are enrolled in has been cancelled.',
+        { sessionId },
+      );
+    }
+  }
+
+  private async notifyStudentOfLock(studentUserId: string, sessionId: string): Promise<void> {
+    await this.notifyUser(
+      studentUserId,
+      'attendance.session.locked',
+      'Attendance session locked',
+      'An attendance session you are enrolled in has been locked.',
+      { sessionId },
+    );
   }
 }

@@ -10,6 +10,7 @@ import { Enrollment } from '../enrollments/entities/enrollment.entity.js';
 import { Student } from '../students/entities/student.entity.js';
 import { Batch } from '../batches/entities/batch.entity.js';
 import { BatchTrainer } from '../batches/entities/batch-trainer.entity.js';
+import { Trainer } from '../trainers/entities/trainer.entity.js';
 import { User } from '../users/entities/user.entity.js';
 
 import { AuditLogsModule } from '../audit-logs/audit-logs.module.js';
@@ -30,6 +31,7 @@ import { AttendanceController } from './attendance.controller.js';
       Student,
       Batch,
       BatchTrainer,
+      Trainer,
       User,
     ]),
     forwardRef(() => AuditLogsModule),

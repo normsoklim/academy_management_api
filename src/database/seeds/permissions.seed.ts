@@ -156,7 +156,7 @@ const modules: Record<string, string[]> = {
 
   'certificates.requests': ['create', 'read', 'approve', 'reject'],
 
-  settings: ['read', 'update'],
+  settings: ['create', 'read', 'update', 'delete', 'history.read'],
 
   audit_logs: ['read'],
 };
@@ -504,13 +504,43 @@ const explicitPermissions: Array<{
     code: 'attendance.excuse.approve',
     name: 'Approve Attendance Excuse',
     module: 'attendance.excuses',
-    description: 'Approve or reject student absence excuse requests',
+    description: 'Approve or reject student absence absence excuse requests',
+  },
+  {
+    code: 'attendance.excuses.create',
+    name: 'Create Attendance Excuse',
+    module: 'attendance.excuses',
+    description: 'Submit an absence excuse request as a student',
+  },
+  {
+    code: 'attendance.excuses.view_own',
+    name: 'View Own Attendance Excuses',
+    module: 'attendance.excuses',
+    description: 'View the authenticated student\'s own excuse requests',
+  },
+  {
+    code: 'attendance.excuses.view',
+    name: 'View Attendance Excuses',
+    module: 'attendance.excuses',
+    description: 'View all absence excuse requests (staff)',
+  },
+  {
+    code: 'attendance.excuses.review',
+    name: 'Review Attendance Excuses',
+    module: 'attendance.excuses',
+    description: 'Approve or reject student absence excuse requests (staff)',
   },
   {
     code: 'attendance.reports.read',
     name: 'Read Attendance Reports',
     module: 'attendance.reports',
     description: 'View attendance reports and statistics',
+  },
+  {
+    code: 'attendance.reports.view_own',
+    name: 'View Own Attendance Reports',
+    module: 'attendance.reports',
+    description: 'View the authenticated student\'s own attendance reports',
   },
 ];
 

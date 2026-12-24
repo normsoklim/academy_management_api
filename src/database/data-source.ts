@@ -82,6 +82,8 @@ import { NotificationPreference } from '../modules/notifications/entities/notifi
 import { NotificationOutbox } from '../modules/notifications/entities/notification-outbox.entity.js';
 import { NotificationSchedule } from '../modules/notifications/schedules/entities/notification-schedule.entity.js';
 import { NotificationAutomationRule } from '../modules/notifications/automation/entities/notification-automation-rule.entity.js';
+import { SystemSetting } from '../modules/settings/entities/system-setting.entity.js';
+import { SystemSettingHistory } from '../modules/settings/entities/system-setting-history.entity.js';
 
 export default new DataSource({
   type: 'postgres',
@@ -184,6 +186,8 @@ export default new DataSource({
     NotificationOutbox,
     NotificationSchedule,
     NotificationAutomationRule,
+    SystemSetting,
+    SystemSettingHistory,
   ],
   migrations: ['src/database/migrations/*{.ts,.js}'],
 
