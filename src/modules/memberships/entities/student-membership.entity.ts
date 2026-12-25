@@ -101,7 +101,7 @@ export class StudentMembership {
   @Column({ name: 'end_date', type: 'date', nullable: true })
   endDate: string | null;
 
-  @Column({ name: 'auto_renew', default: false })
+  @Column({ name: 'auto_renew', type: 'boolean', default: false })
   autoRenew: boolean;
 
   @Column({ name: 'activated_at', type: 'timestamptz', nullable: true })

@@ -19,10 +19,10 @@ export class SubscriptionPlan {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ length: 50 })
+  @Column({ type: 'varchar', length: 50 })
   code: string;
 
-  @Column({ length: 150 })
+  @Column({ type: 'varchar', length: 150 })
   name: string;
 
   @Column({ type: 'text', nullable: true })
@@ -56,10 +56,10 @@ export class SubscriptionPlan {
   @Column({ name: 'trial_days', type: 'int', default: 0 })
   trialDays: number;
 
-  @Column({ name: 'is_active', default: true })
+  @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
 
-  @Column({ name: 'is_public', default: true })
+  @Column({ name: 'is_public', type: 'boolean', default: true })
   isPublic: boolean;
 
   @Column({ name: 'sort_order', type: 'int', default: 0 })

@@ -61,10 +61,10 @@ export class MembershipPlan {
   @Column({ type: 'varchar', length: 3, default: 'USD' })
   currency: string;
 
-  @Column({ name: 'is_active', default: true })
+  @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
 
-  @Column({ name: 'is_public', default: true })
+  @Column({ name: 'is_public', type: 'boolean', default: true })
   isPublic: boolean;
 
   @Column({ name: 'sort_order', type: 'int', default: 0 })

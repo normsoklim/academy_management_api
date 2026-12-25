@@ -74,6 +74,12 @@ export class Assignment {
   @Column({ name: 'max_score', type: 'numeric', precision: 8, scale: 2 })
   maxScore: string;
 
+  @Column({ name: 'due_at', type: 'timestamptz', nullable: true })
+  dueAt: Date | null;
+
+  @Column({ name: 'allow_late_submission', type: 'boolean', default: false })
+  allowLateSubmission: boolean;
+
   @Column({ name: 'allow_resubmission', type: 'boolean', default: false })
   allowResubmission: boolean;
 
@@ -87,6 +93,9 @@ export class Assignment {
     default: AssignmentStatus.DRAFT,
   })
   status: AssignmentStatus;
+
+  @Column({ name: 'published_at', type: 'timestamptz', nullable: true })
+  publishedAt: Date | null;
 
   @Column({ name: 'created_by', type: 'uuid', nullable: true })
   createdBy: string | null;

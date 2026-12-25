@@ -34,7 +34,7 @@ export class Subscription {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'subscription_number', length: 50 })
+  @Column({ name: 'subscription_number', type: 'varchar', length: 50 })
   subscriptionNumber: string;
 
   @Column({ name: 'student_id', type: 'uuid' })
@@ -66,7 +66,7 @@ export class Subscription {
   status: SubscriptionStatus;
 
   // Purchase-time snapshots. Plan updates must never change these values.
-  @Column({ name: 'plan_name', length: 150 })
+  @Column({ name: 'plan_name', type: 'varchar', length: 150 })
   planName: string;
 
   @Column({
@@ -98,7 +98,7 @@ export class Subscription {
   @Column({ name: 'next_billing_at', type: 'timestamptz', nullable: true })
   nextBillingAt: Date | null;
 
-  @Column({ name: 'cancel_at_period_end', default: false })
+  @Column({ name: 'cancel_at_period_end', type: 'boolean', default: false })
   cancelAtPeriodEnd: boolean;
 
   @Column({ name: 'cancelled_at', type: 'timestamptz', nullable: true })

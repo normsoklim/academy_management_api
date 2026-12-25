@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 
 import { User } from '../modules/users/entities/user.entity.js';
@@ -57,12 +58,16 @@ import { Assignment } from '../modules/lms/entities/assignment.entity.js';
 import { BatchAssignmentSetting } from '../modules/lms/entities/batch-assignment-setting.entity.js';
 import { AssignmentSubmission } from '../modules/lms/entities/assignment-submission.entity.js';
 import { AssignmentSubmissionFile } from '../modules/lms/entities/assignment-submission-file.entity.js';
+import { AssignmentAttachment } from '../modules/lms/entities/assignment-attachment.entity.js';
 import { Quiz } from '../modules/lms/entities/quiz.entity.js';
 import { BatchQuizSetting } from '../modules/lms/entities/batch-quiz-setting.entity.js';
 import { QuizQuestion } from '../modules/lms/entities/quiz-question.entity.js';
 import { QuizQuestionOption } from '../modules/lms/entities/quiz-question-option.entity.js';
 import { QuizAttempt } from '../modules/lms/entities/quiz-attempt.entity.js';
 import { QuizAnswer } from '../modules/lms/entities/quiz-answer.entity.js';
+import { QuizQuestionMap } from '../modules/lms/quizzes/entities/quiz-question-map.entity.js';
+import { QuizAttemptQuestion } from '../modules/lms/quizzes/entities/quiz-attempt-question.entity.js';
+import { QuizAttemptSelectedOption } from '../modules/lms/quizzes/entities/quiz-attempt-selected-option.entity.js';
 import { EventCategory } from '../modules/events/entities/event-category.entity.js';
 import { Event } from '../modules/events/entities/event.entity.js';
 import { EventSchedule } from '../modules/events/entities/event-schedule.entity.js';
@@ -161,12 +166,16 @@ export default new DataSource({
     BatchAssignmentSetting,
     AssignmentSubmission,
     AssignmentSubmissionFile,
+    AssignmentAttachment,
     Quiz,
     BatchQuizSetting,
     QuizQuestion,
     QuizQuestionOption,
     QuizAttempt,
     QuizAnswer,
+    QuizQuestionMap,
+    QuizAttemptQuestion,
+    QuizAttemptSelectedOption,
     EventCategory,
     Event,
     EventSchedule,

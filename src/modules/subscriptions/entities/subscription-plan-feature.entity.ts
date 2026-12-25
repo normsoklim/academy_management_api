@@ -33,16 +33,16 @@ export class SubscriptionPlanFeature {
   })
   plan: SubscriptionPlanType;
 
-  @Column({ length: 50 })
+  @Column({ type: 'varchar', length: 50 })
   code: string;
 
-  @Column({ length: 255 })
+  @Column({ type: 'varchar', length: 255 })
   name: string;
 
   @Column({ type: 'text', nullable: true })
   description: string | null;
 
-  @Column({ name: 'is_enabled', default: true })
+  @Column({ name: 'is_enabled', type: 'boolean', default: true })
   isEnabled: boolean;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })

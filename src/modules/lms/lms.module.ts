@@ -13,12 +13,16 @@ import { Assignment } from './entities/assignment.entity.js';
 import { BatchAssignmentSetting } from './entities/batch-assignment-setting.entity.js';
 import { AssignmentSubmission } from './entities/assignment-submission.entity.js';
 import { AssignmentSubmissionFile } from './entities/assignment-submission-file.entity.js';
+import { AssignmentAttachment } from './entities/assignment-attachment.entity.js';
 import { Quiz } from './entities/quiz.entity.js';
 import { BatchQuizSetting } from './entities/batch-quiz-setting.entity.js';
 import { QuizQuestion } from './entities/quiz-question.entity.js';
 import { QuizQuestionOption } from './entities/quiz-question-option.entity.js';
 import { QuizAttempt } from './entities/quiz-attempt.entity.js';
 import { QuizAnswer } from './entities/quiz-answer.entity.js';
+import { QuizQuestionMap } from './quizzes/entities/quiz-question-map.entity.js';
+import { QuizAttemptQuestion } from './quizzes/entities/quiz-attempt-question.entity.js';
+import { QuizAttemptSelectedOption } from './quizzes/entities/quiz-attempt-selected-option.entity.js';
 import { BatchTrainer } from '../batches/entities/batch-trainer.entity.js';
 
 import { Course } from '../courses/entities/course.entity.js';
@@ -47,6 +51,9 @@ import { LearningProgressService } from './services/learning-progress.service.js
 import { LearningReportsController } from './controllers/learning-reports.controller.js';
 import { LearningReportsService } from './services/learning-reports.service.js';
 
+import { AssignmentsModule } from './assignments/assignments.module.js';
+import { QuizzesModule } from './quizzes/quizzes.module.js';
+
 import { AuditLogsModule } from '../audit-logs/audit-logs.module.js';
 import { PermissionsModule } from '../permissions/permissions.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
@@ -69,12 +76,16 @@ import { LmsAuthorizationService } from './authorization/lms-authorization.servi
       BatchAssignmentSetting,
       AssignmentSubmission,
       AssignmentSubmissionFile,
+      AssignmentAttachment,
       Quiz,
       BatchQuizSetting,
       QuizQuestion,
       QuizQuestionOption,
       QuizAttempt,
       QuizAnswer,
+      QuizQuestionMap,
+      QuizAttemptQuestion,
+      QuizAttemptSelectedOption,
       BatchTrainer,
       Course,
       Batch,
@@ -85,6 +96,8 @@ import { LmsAuthorizationService } from './authorization/lms-authorization.servi
       // UserRoleRepository) can resolve its dependencies in this module.
       UserRole,
     ]),
+    AssignmentsModule,
+    QuizzesModule,
     forwardRef(() => AuditLogsModule),
     forwardRef(() => PermissionsModule),
     NotificationsModule,

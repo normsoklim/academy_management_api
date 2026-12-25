@@ -85,7 +85,7 @@ export class StudentsService {
 
     const year = new Date().getFullYear();
 
-    return `STU-${year}-${String(sequence).padStart(6, '0')}`;
+    return `STU-${year}-${String(sequence).padStart(5, '0')}`;
   }
 
   private async assertUserCanBeLinked(

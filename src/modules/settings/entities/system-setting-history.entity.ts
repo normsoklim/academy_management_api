@@ -1,4 +1,5 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
@@ -10,14 +11,8 @@ import {
 
 import { User } from '../../users/entities/user.entity.js';
 import { SystemSetting } from './system-setting.entity.js';
+import type { SettingActionType } from '../common/enums/setting-action-type.enum.js';
 import type { SettingValueType } from '../enums/setting-value-type.enum.js';
-
-export enum SettingHistoryAction {
-  CREATE = 'CREATE',
-  UPDATE = 'UPDATE',
-  DEACTIVATE = 'DEACTIVATE',
-  ACTIVATE = 'ACTIVATE',
-}
 
 @Entity('system_setting_histories')
 @Index('IDX_setting_history_setting_created', [
@@ -26,6 +21,10 @@ export enum SettingHistoryAction {
 ])
 @Index('IDX_setting_history_changed_by', ['changedBy'])
 @Index('IDX_setting_history_created_at', ['createdAt'])
+@Check(
+  'chk_setting_history_action',
+  `"action_type" IN ('CREATE', 'UPDATE', 'DEACTIVATE', 'ACTIVATE')`,
+)
 export class SystemSettingHistory {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -39,7 +38,7 @@ export class SystemSettingHistory {
     type: 'varchar',
     length: 20,
   })
-  actionType: SettingHistoryAction;
+  actionType: SettingActionType;
 
   @Column({
     type: 'jsonb',

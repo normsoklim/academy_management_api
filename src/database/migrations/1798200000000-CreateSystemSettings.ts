@@ -70,7 +70,7 @@ export class CreateSystemSettings1798200000000
     `);
 
     await queryRunner.query(
-      `CREATE INDEX "IDX_setting_history_setting_created" ON "system_setting_histories" ("setting_id", "created_at" DESC)`,
+      `CREATE INDEX "IDX_setting_history_setting_created" ON "system_setting_histories" ("setting_id", "created_at")`,
     );
     await queryRunner.query(
       `CREATE INDEX "IDX_setting_history_changed_by" ON "system_setting_histories" ("changed_by")`,

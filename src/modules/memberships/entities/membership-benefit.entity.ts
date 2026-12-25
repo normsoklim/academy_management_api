@@ -31,7 +31,7 @@ export class MembershipBenefit {
   @Column({ type: 'text', nullable: true })
   description: string | null;
 
-  @Column({ name: 'is_active', default: true })
+  @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive: boolean;
 
   @OneToMany(

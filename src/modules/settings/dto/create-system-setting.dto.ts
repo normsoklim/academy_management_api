@@ -34,13 +34,13 @@ export class CreateSystemSettingDto {
 
   @IsString()
   @IsOptional()
-  description: string | null;
+  description?: string | null;
 
   @IsBoolean()
   @IsOptional()
-  isPublic: boolean;
+  isPublic?: boolean;
 
   @IsBoolean()
   @IsOptional()
-  isActive: boolean;
+  isActive?: boolean;
 }

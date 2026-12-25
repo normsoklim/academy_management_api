@@ -88,7 +88,7 @@ export class TrainersService {
 
     const year = new Date().getFullYear();
 
-    return `TRN-${year}-${String(sequence).padStart(6, '0')}`;
+    return `TRN-${year}-${String(sequence).padStart(5, '0')}`;
   }
 
   private async assertUserCanBeLinked(

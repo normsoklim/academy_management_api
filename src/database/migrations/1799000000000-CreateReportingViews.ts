@@ -264,7 +264,7 @@ export class CreateReportingViews1799000000000 implements MigrationInterface {
       certificate_stats AS (
         SELECT COUNT(*) AS total_certificates
         FROM certificates
-        WHERE deleted_at IS NULL AND status = 'issued'
+        WHERE deleted_at IS NULL AND status = 'ISSUED'
       ),
       event_stats AS (
         SELECT

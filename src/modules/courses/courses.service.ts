@@ -71,8 +71,15 @@ export class CoursesService {
   /**
    * Requests the next value from a PostgreSQL sequence. Sequences are
    * concurrency-safe and never reuse a number, unlike `COUNT(*) + 1`.
+   *
+   * Course codes follow the A&A-AMS identification standard:
+   * CATEGORY + YY + sequence (e.g., AI260001 = AI category, year 2026, seq 0001).
+   * The batch-specific BB and LPP components are handled at the batch level.
    */
-  private async generateCourseCode(manager: EntityManager): Promise<string> {
+  private async generateCourseCode(
+    manager: EntityManager,
+    categoryCode: string,
+  ): Promise<string> {
     const result: Array<{ sequence: string }> = await manager.query(
       `SELECT nextval('course_code_seq') AS sequence`,
     );
@@ -84,8 +91,9 @@ export class CoursesService {
     }
 
     const year = new Date().getFullYear();
+    const yy = String(year).slice(-2);
 
-    return `CRS-${year}-${String(sequence).padStart(6, '0')}`;
+    return `${categoryCode}${yy}${String(sequence).padStart(4, '0')}`;
   }
 
   private generateSlug(title: string): string {
@@ -180,9 +188,9 @@ export class CoursesService {
       return await this.dataSource.transaction(async (manager) => {
         const courseRepository = manager.getRepository(Course);
 
-        await this.findActiveCategory(manager, dto.categoryId);
+        const category = await this.findActiveCategory(manager, dto.categoryId);
 
-        const courseCode = await this.generateCourseCode(manager);
+        const courseCode = await this.generateCourseCode(manager, category.code);
         const slug = await this.generateUniqueSlug(manager, dto.title);
 
         const course = courseRepository.create({

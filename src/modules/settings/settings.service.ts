@@ -12,7 +12,7 @@ import { getRequestInfo } from '../../common/request-info.js';
 import type { SettingsCacheService } from './cache/settings-cache.service.js';
 import { SystemSetting } from './entities/system-setting.entity.js';
 import { SystemSettingHistory } from './entities/system-setting-history.entity.js';
-import { SettingHistoryAction } from './entities/system-setting-history.entity.js';
+import { SettingActionType } from './common/enums/setting-action-type.enum.js';
 import { SettingCategory } from './enums/setting-category.enum.js';
 import { SettingValueType } from './enums/setting-value-type.enum.js';
 import type {
@@ -184,7 +184,7 @@ export class SettingsService {
 
       await manager.save(SystemSettingHistory, {
         settingId: savedSetting.id,
-        actionType: SettingHistoryAction.CREATE,
+        actionType: SettingActionType.CREATE,
         oldValue: null,
         newValue: maskSensitiveValue(settingKey, dto.settingValue),
         changedBy: actorUserId,
@@ -368,7 +368,7 @@ export class SettingsService {
 
       await manager.save(SystemSettingHistory, {
         settingId: savedSetting.id,
-        actionType: SettingHistoryAction.UPDATE,
+        actionType: SettingActionType.UPDATE,
         oldValue: maskSensitiveValue(setting.settingKey, oldValue),
         newValue: maskSensitiveValue(setting.settingKey, newValue),
         changedBy: actorUserId,
@@ -433,7 +433,7 @@ export class SettingsService {
 
       await manager.save(SystemSettingHistory, {
         settingId: savedSetting.id,
-        actionType: SettingHistoryAction.DEACTIVATE,
+        actionType: SettingActionType.DEACTIVATE,
         oldValue: maskSensitiveValue(
           setting.settingKey,
           setting.settingValue,
@@ -528,7 +528,7 @@ export class SettingsService {
 
           await manager.save(SystemSettingHistory, {
             settingId: saved.id,
-            actionType: SettingHistoryAction.UPDATE,
+            actionType: SettingActionType.UPDATE,
             oldValue: maskSensitiveValue(item.settingKey, oldValue),
             newValue: maskSensitiveValue(item.settingKey, item.settingValue),
             changedBy: actorUserId,
@@ -554,7 +554,7 @@ export class SettingsService {
 
           await manager.save(SystemSettingHistory, {
             settingId: saved.id,
-            actionType: SettingHistoryAction.CREATE,
+            actionType: SettingActionType.CREATE,
             oldValue: null,
             newValue: maskSensitiveValue(
               item.settingKey,
