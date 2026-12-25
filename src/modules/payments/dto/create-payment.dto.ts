@@ -36,8 +36,14 @@ export class CreatePaymentDto {
   @IsUUID()
   invoiceId: string;
 
+  /**
+   * Payment amount. Optional: when omitted, the invoice's totalAmount is used
+   * automatically (useful for Bakong KHQR testing where the amount should
+   * match the invoice exactly, e.g. 0.1 USD).
+   */
+  @IsOptional()
   @Matches(/^\d{1,10}(\.\d{1,2})?$/)
-  amount: string;
+  amount?: string;
 
   @IsEnum(PaymentMethod)
   method: PaymentMethod;

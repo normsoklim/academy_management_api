@@ -1,9 +1,23 @@
 import type { EntityManager } from 'typeorm';
 
+import { CourseCategory } from '../../modules/courses/entities/course-category.entity.js';
+import { Course } from '../../modules/courses/entities/course.entity.js';
+import { CourseLevel } from '../../modules/courses/enums/course-level.enum.js';
+import { CourseStatus } from '../../modules/courses/enums/course-status.enum.js';
+import { CourseCurrency } from '../../modules/courses/enums/course-currency.enum.js';
+import { Batch } from '../../modules/batches/entities/batch.entity.js';
+import { BatchStatus } from '../../modules/batches/enums/batch-status.enum.js';
+import { Student } from '../../modules/students/entities/student.entity.js';
+import { Enrollment } from '../../modules/enrollments/entities/enrollment.entity.js';
+import { EnrollmentStatus } from '../../modules/enrollments/enums/enrollment-status.enum.js';
+import { EnrollmentSource } from '../../modules/enrollments/enums/enrollment-source.enum.js';
+import { Invoice } from '../../modules/invoices/entities/invoice.entity.js';
+import { InvoiceStatus } from '../../modules/invoices/enums/invoice-status.enum.js';
 import { Permission } from '../../modules/permissions/entities/permission.entity.js';
 import { RolePermission } from '../../modules/permissions/entities/role-permission.entity.js';
 import { DataScope } from '../../modules/permissions/enums/data-scope.enum.js';
 import { Role } from '../../modules/roles/entities/role.entity.js';
+import { seedCourseBatchEnrollmentInvoice } from './course-batch-enrollment-invoice.seed.js';
 import { seedPermissions } from './permissions.seed.js';
 import { seedRolePermissionScopes } from './role-permission-scopes.seed.js';
 import { seedRolePermissions } from './role-permissions.seed.js';
@@ -408,5 +422,65 @@ describe('database seeds', () => {
 
     expect(rolePermissionRepository.create).not.toHaveBeenCalled();
     expect(rolePermissionRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('creates the course → batch → enrollment → invoice chain at 1.00 USD', async () => {
+    const categoryRows: CourseCategory[] = [];
+    const courseRows: Course[] = [];
+    const batchRows: Batch[] = [];
+    const studentRows: Student[] = [];
+    const enrollmentRows: Enrollment[] = [];
+    const invoiceRows: Invoice[] = [];
+
+    const manager = createManager(
+      new Map<unknown, unknown>([
+        [CourseCategory, createRepository(categoryRows, 'category')],
+        [Course, createRepository(courseRows, 'course')],
+        [Batch, createRepository(batchRows, 'batch')],
+        [Student, createRepository(studentRows, 'student')],
+        [Enrollment, createRepository(enrollmentRows, 'enrollment')],
+        [Invoice, createRepository(invoiceRows, 'invoice')],
+      ]),
+    );
+
+    await seedCourseBatchEnrollmentInvoice(manager);
+    await seedCourseBatchEnrollmentInvoice(manager); // idempotent: no duplicates
+
+    expect(categoryRows).toHaveLength(1);
+    expect(courseRows).toHaveLength(1);
+    expect(batchRows).toHaveLength(1);
+    expect(studentRows).toHaveLength(1);
+    expect(enrollmentRows).toHaveLength(1);
+    expect(invoiceRows).toHaveLength(1);
+
+    const course = courseRows[0];
+    expect(course.price).toBe('1.00');
+    expect(course.currency).toBe(CourseCurrency.USD);
+    expect(course.status).toBe(CourseStatus.PUBLISHED);
+
+    const batch = batchRows[0];
+    expect(batch.courseId).toBe(course.id);
+    expect(batch.price).toBe('1.00');
+    expect(batch.currency).toBe('USD');
+
+    const student = studentRows[0];
+    expect(student.studentCode).toBe('USD_1_STUDENT_01');
+
+    const enrollment = enrollmentRows[0];
+    expect(enrollment.studentId).toBe(student.id);
+    expect(enrollment.batchId).toBe(batch.id);
+    expect(enrollment.basePrice).toBe('1.00');
+    expect(enrollment.finalPrice).toBe('1.00');
+    expect(enrollment.currency).toBe('USD');
+    expect(enrollment.status).toBe(EnrollmentStatus.CONFIRMED);
+
+    const invoice = invoiceRows[0];
+    expect(invoice.enrollmentId).toBe(enrollment.id);
+    expect(invoice.studentId).toBe(student.id);
+    expect(invoice.subtotal).toBe('1.00');
+    expect(invoice.totalAmount).toBe('1.00');
+    expect(invoice.currency).toBe('USD');
+    expect(invoice.status).toBe(InvoiceStatus.ISSUED);
+    expect(invoice.billingPurpose).toBe('enrollment_fee');
   });
 });

@@ -25,14 +25,14 @@ import {
 @Injectable()
 export class BakongService {
   private readonly logger = new Logger(BakongService.name);
-  private readonly baseUrl: string;
+  private readonly checkTransactionUrl: string;
   private readonly token: string;
 
   constructor(
     private readonly http: HttpService,
     private readonly config: ConfigService,
   ) {
-    this.baseUrl = this.config.getOrThrow('BAKONG_BASE_URL');
+    this.checkTransactionUrl = this.config.getOrThrow('BAKONG_CHECK_TRANSACTION_URL');
     this.token = this.config.getOrThrow('BAKONG_ACCESS_TOKEN');
   }
 
@@ -51,7 +51,7 @@ export class BakongService {
     try {
       const httpResponse = await firstValueFrom(
         this.http.post<BakongCheckTransactionResponse>(
-          `${this.baseUrl}/v1/check_transaction_by_md5`,
+          this.checkTransactionUrl,
           request,
           {
             headers: {

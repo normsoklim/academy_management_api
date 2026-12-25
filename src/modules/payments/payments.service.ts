@@ -586,15 +586,34 @@ export class PaymentsService {
     actorUserId: string,
     requestInfo: AuditRequestInfo = {},
   ): Promise<Payment> {
-    const amount = this.toCents(dto.amount);
-
-    if (amount <= 0n) {
-      throw new BadRequestException(
-        'Payment amount must be greater than zero.',
-      );
-    }
-
     const enrollmentId = dto.enrollmentId ?? null;
+
+    // Resolve the payment amount. When dto.amount is omitted (e.g. Bakong
+    // KHQR testing), fall back to the invoice's totalAmount so the payment
+    // matches the invoice exactly (e.g. 0.1 USD) without manual input.
+    let amount: bigint;
+    if (dto.amount) {
+      amount = this.toCents(dto.amount);
+      if (amount <= 0n) {
+        throw new BadRequestException(
+          'Payment amount must be greater than zero.',
+        );
+      }
+    } else {
+      const invoiceRepo = this.dataSource.getRepository(Invoice);
+      const invoice = await invoiceRepo.findOne({
+        where: { id: dto.invoiceId },
+      });
+      if (!invoice) {
+        throw new NotFoundException('Invoice not found.');
+      }
+      amount = this.toCents(invoice.totalAmount);
+      if (amount <= 0n) {
+        throw new BadRequestException(
+          'Invoice total amount must be greater than zero.',
+        );
+      }
+    }
 
     try {
       let isNewPayment = false;

@@ -1,1973 +1,1419 @@
-# A&A Academy Management System — API Documentation
+# A&A Academy Management System - API Documentation
 
-**Version:** 1.0  
-**Base URL:** `http://localhost:4000/api/v1` (configurable via `API_PREFIX` and `PORT` env vars)  
-**Swagger UI:** `http://localhost:4000/api/v1/docs`  
-**Protocol:** HTTPS in production, HTTP in development  
-**Content-Type:** `application/json` (except file uploads and PDF downloads)  
-**Date format:** ISO 8601 (e.g. `2026-12-24T01:52:00.000Z`)  
-**Numeric precision:** Monetary values are PostgreSQL `NUMERIC` and are transmitted as **strings** to preserve decimal precision.
+## Overview
 
----
+**Base URL:** `http://localhost:4000/api/v1` (configurable via `API_PREFIX` env var, default `api/v1`)
 
-## 1. System Overview
+**API Version:** 1.0
 
-The A&A Academy Management System (A&A-AMS) is a NestJS-based backend platform for managing an educational academy. It handles the full student lifecycle: user accounts, authentication, roles/permissions, students, trainers, courses, batches, enrollments, payments, invoices, receipts, memberships, subscriptions, promotions, certificates, LMS (learning management), events, attendance, audit logging, and reporting.
+**Authentication:** Bearer JWT (Access Token) + Refresh Token rotation
 
-### Architecture
+**Swagger UI:** `GET /api/v1/docs`
 
-- **Framework:** NestJS (ESM, TypeScript)
-- **Database:** PostgreSQL via TypeORM
-- **Cache/Queue:** Redis + BullMQ
-- **Authentication:** JWT access tokens + refresh tokens (hashed, rotated on use)
-- **Authorization:** Role-based access control (RBAC) with fine-grained permissions (`module.action` codes)
-- **API Style:** REST with Swagger/OpenAPI annotations
-- **Global prefix:** `api/v1` (set in `src/main.ts`)
-- **Validation:** `ValidationPipe` with `whitelist` and `forbidNonWhitelisted`
-- **Response format:** Wrapped by `ResponseInterceptor` (success envelope)
-- **Error handling:** `HttpExceptionFilter` for consistent error responses
-
-### Modules (23 total)
-
-| Module | Responsibility |
-|--------|---------------|
-| `users` | Core user accounts (authentication identity) |
-| `auth` | Registration, login, email verification, password reset, OAuth (Google, Microsoft), token refresh |
-| `roles` | Role management and user-role assignment |
-| `permissions` | Atomic permission codes (`module.action`) and role-permission mapping |
-| `audit-logs` | Immutable audit trail of create/update/delete actions |
-| `students` | Student profiles linked to users |
-| `trainers` | Trainer profiles linked to users |
-| `courses` | Course catalog (course categories, courses) |
-| `batches` | Batch (class group) management, schedules, trainer assignments |
-| `enrollments` | Student enrollment in batches, status transitions |
-| `payments` | Payment transactions, verification, rejection |
-| `refunds` | Refund requests, approval, processing, completion |
-| `invoices` | Invoice generation, PDF download, voiding |
-| `receipts` | Receipt generation and PDF download |
-| `memberships` | Student membership purchases, cancellation, renewal |
-| `subscriptions` | Recurring subscription plans, billing cycles, pause/resume |
-| `promotions` | Discount promotions, usage tracking, preview |
-| `certificates` | Certificate templates, issuance requests, verification |
-| `public` | Public course catalog, guest enrollment, guest verification |
-| `lms` | Learning modules, lessons, materials, videos, progress tracking |
-| `notifications` | Notification preferences |
-| `events` | Event management, registrations, invitations, schedules, announcements |
-| `attendance` | Attendance sessions, marking, excuses, reports |
-| `reports` | Read-only reporting and KPI dashboards |
+**Global Middleware:**
+- `RequestIdMiddleware` - adds `X-Request-Id` to all requests
+- `ResponseInterceptor` - wraps all responses in `{ success, data, message }`
+- `HttpExceptionFilter` - global error handling
+- `ValidationPipe` - DTO validation with `whitelist` and `forbidNonWhitelisted`
 
 ---
 
-## 2. Authentication & Authorization
+## Table of Contents
 
-### 2.1 Authentication Schemes
-
-| Scheme | Header | Description |
-|--------|--------|-------------|
-| **Bearer JWT** | `Authorization: Bearer <access_token>` | Required on most endpoints. Access tokens are short-lived. |
-| **Public** | None | Endpoints marked `@Public()` are accessible without authentication (e.g. public course catalog, guest enrollment). |
-
-### 2.2 Token Lifecycle
-
-1. **Register** → account created, email unverified, verification code sent
-2. **Verify email** → returns access + refresh token pair
-3. **Login** → returns access + refresh token pair
-4. **Refresh** → exchange refresh token for a new access + refresh token pair (rotation)
-5. **Logout** → revoke refresh token
-6. **Forgot/Reset password** → OTP-based reset flow
-
-### 2.3 Authorization (RBAC)
-
-Permissions use the `module.action` format (e.g. `students.create`, `payments.verify`). Users inherit permissions through their assigned roles. Guards used:
-
-- `JwtAuthGuard` — validates JWT access token
-- `PermissionsGuard` — checks `@RequirePermissions('code')` decorator
-- `RateLimitGuard` — enforces rate limits via `@RateLimit({ points, duration })`
-
-### 2.4 Rate Limiting
-
-Rate limits are applied per-endpoint via the `@RateLimit()` decorator. Public endpoints have stricter limits.
-
-| Endpoint | Limit | Window |
-|----------|-------|--------|
-| `GET /public/courses` | 60 | 60s |
-| `POST /public/enrollments/guest` | 5 | 300s |
-| `POST /public/guest-enrollments/verify/request` | 5 | 300s |
-| `POST /public/guest-enrollments/verify/confirm` | 10 | 300s |
-| `GET /public/guest-enrollments/me` | 30 | 60s |
-| `POST /public/guest-enrollments/payment` | 5 | 300s |
+1. [Authentication](#authentication)
+2. [Users](#users)
+3. [Roles & Permissions](#roles--permissions)
+4. [Students](#students)
+5. [Trainers](#trainers)
+6. [Courses](#courses)
+7. [Course Categories](#course-categories)
+8. [Batches](#batches)
+9. [Enrollments](#enrollments)
+10. [Payments](#payments)
+11. [Refunds](#refunds)
+12. [Promotions](#promotions)
+13. [Invoices](#invoices)
+14. [Subscriptions](#subscriptions)
+15. [Memberships](#memberships)
+16. [LMS - Learning Modules](#lms---learning-modules)
+17. [LMS - Lessons](#lms---lessons)
+18. [LMS - Learning Materials](#lms---learning-materials)
+19. [LMS - Quizzes](#lms---quizzes)
+20. [LMS - Learning Progress](#lms---learning-progress)
+21. [LMS - Assignments](#lms---assignments)
+22. [LMS - Lesson Videos](#lms---lesson-videos)
+23. [Certificates](#certificates)
+24. [Settings](#settings)
+25. [Public Endpoints](#public-endpoints)
+26. [Attendance](#attendance)
+27. [Events](#events)
+28. [Reports](#reports)
+29. [Webhooks](#webhooks)
+30. [Entities & Attributes Reference](#entities--attributes-reference)
 
 ---
 
-## 3. Entity Reference
+## Authentication
 
-Each entity below lists its attributes with TypeScript type, database column type, nullability, constraints, and relationships.
+**Controller:** `src/modules/auth/auth.controller.ts`  
+**Base Path:** `/auth`
 
-### 3.1 Core Identity
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/auth/register` | Register a new account (sends verification email) | Public | None |
+| `POST` | `/auth/verify-email` | Verify email with OTP code | Public | None |
+| `POST` | `/auth/resend-verification` | Request a new verification code | Public | None |
+| `POST` | `/auth/forgot-password` | Request password reset OTP | Public | None |
+| `POST` | `/auth/reset-password` | Reset password using OTP code | Public | None |
+| `POST` | `/auth/login` | Log in with email and password | Public | None |
+| `POST` | `/auth/change-password` | Change authenticated user's password | Bearer | None |
+| `POST` | `/auth/refresh` | Exchange refresh token for new token pair | Public | None |
+| `POST` | `/auth/logout` | Revoke a refresh token | Public | None |
+| `GET` | `/auth/me` | Get the authenticated user profile | Bearer | None |
+| `GET` | `/auth/google` | Start Google OAuth sign-in (redirects to Google) | Public | None |
+| `GET` | `/auth/google/callback` | Handle Google OAuth callback | Public | None |
+| `GET` | `/auth/microsoft` | Start Microsoft OAuth sign-in (redirects to Microsoft) | Public | None |
+| `GET` | `/auth/microsoft/callback` | Handle Microsoft OAuth callback | Public | None |
 
-#### User (`users`)
+**Auth DTOs:**
+- `RegisterDto` - email, password, firstName, lastName
+- `LoginDto` - email, password
+- `VerifyEmailDto` - email, code
+- `ResendVerificationDto` - email
+- `ForgotPasswordDto` - email
+- `ResetPasswordDto` - email, code, newPassword
+- `ChangePasswordDto` - currentPassword, newPassword
+- `RefreshTokenDto` - refreshToken
 
-**File:** [`src/modules/users/entities/user.entity.ts`](src/modules/users/entities/user.entity.ts:21)
+**Auth Entities:**
+- `User` - see [User Entity](#user-entity)
+- `RefreshToken` - id, userId, token, expiresAt, revokedAt, createdAt
+
+---
+
+## Users
+
+**Controller:** `src/modules/users/users.controller.ts`  
+**Base Path:** `/users`
+
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/users` | Create a user (Super Admin only) | Bearer | None (guard only) |
+| `GET` | `/users` | Get all users | Bearer | None |
+| `GET` | `/users/:id` | Get a user by ID | Bearer | None |
+| `PATCH` | `/users/:id` | Update a user | Bearer | None |
+| `DELETE` | `/users/:id` | Soft-delete a user | Bearer | None |
+
+**User Entity** (`src/modules/users/entities/user.entity.ts`):
 
 | Attribute | Type | Nullable | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `id` | `string` (UUID) | No | auto | Primary key |
-| `firstName` | `string` (varchar 150) | No | — | User's first name |
-| `lastName` | `string` (varchar 150) | No | — | User's last name |
-| `email` | `string` (varchar 255) | No | unique | Email address (unique index) |
-| `passwordHash` | `string` (varchar 255) | Yes | — | bcrypt hash, `select: false` |
-| `phone` | `string` (varchar 30) | Yes | — | Phone number |
-| `status` | `UserStatus` enum | No | `ACTIVE` | `ACTIVE` \| `INACTIVE` \| `SUSPENDED` |
-| `isEmailVerified` | `boolean` | No | `false` | Email verification flag |
-| `mustChangePassword` | `boolean` | No | `false` | Force password change on next login |
-| `lastLoginAt` | `timestamptz` | Yes | — | Last successful login timestamp |
-| `emailVerificationCodeHash` | `string` (varchar 255) | Yes | `select: false` | Hashed verification code |
-| `emailVerificationExpiresAt` | `timestamptz` | Yes | — | Verification code expiry |
-| `emailVerificationAttempts` | `int` | No | `0` | Verification attempt counter |
-| `emailVerificationSentAt` | `timestamptz` | Yes | — | Last verification email sent |
-| `passwordResetCodeHash` | `string` (varchar 255) | Yes | `select: false` | Hashed reset code |
-| `passwordResetExpiresAt` | `timestamptz` | Yes | — | Reset code expiry |
-| `passwordResetAttempts` | `int` | No | `0` | Reset attempt counter |
-| `passwordResetSentAt` | `timestamptz` | Yes | — | Last reset email sent |
-| `googleId` | `string` (varchar 255) | Yes | `select: false` | Google OAuth subject ID (unique index) |
-| `microsoftId` | `string` (varchar 255) | Yes | `select: false` | Microsoft OAuth subject ID (unique index) |
-| `createdAt` | `timestamptz` | No | auto | Creation timestamp |
-| `updatedAt` | `timestamptz` | No | auto | Last update timestamp |
-| `deletedAt` | `timestamptz` | Yes | — | Soft-delete timestamp |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `firstName` | varchar(150) | No | - | User's first name |
+| `lastName` | varchar(150) | No | - | User's last name |
+| `email` | varchar(255) | No | unique | User's email address |
+| `passwordHash` | varchar(255) | Yes | - | Hashed password (select: false) |
+| `phone` | varchar(30) | Yes | - | Phone number |
+| `status` | enum (active/inactive/suspended) | No | `active` | Account status |
+| `isEmailVerified` | boolean | No | `false` | Email verification flag |
+| `mustChangePassword` | boolean | No | `false` | Force password change on next login |
+| `lastLoginAt` | timestamptz | Yes | - | Last login timestamp |
+| `emailVerificationCodeHash` | varchar(255) | Yes | - | Hashed verification code (select: false) |
+| `emailVerificationExpiresAt` | timestamptz | Yes | - | Verification code expiry |
+| `emailVerificationAttempts` | int | No | `0` | Verification attempt counter |
+| `emailVerificationSentAt` | timestamptz | Yes | - | Last verification email sent |
+| `passwordResetCodeHash` | varchar(255) | Yes | - | Hashed reset code (select: false) |
+| `passwordResetExpiresAt` | timestamptz | Yes | - | Reset code expiry |
+| `passwordResetAttempts` | int | No | `0` | Reset attempt counter |
+| `passwordResetSentAt` | timestamptz | Yes | - | Last reset email sent |
+| `googleId` | varchar(255) | Yes | - | Google OAuth ID (select: false) |
+| `microsoftId` | varchar(255) | Yes | - | Microsoft OAuth ID (select: false) |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+| `deletedAt` | timestamptz | Yes | - | Soft delete timestamp |
 
-**Relationships:**
-- `userRoles` → `UserRole[]` (one-to-many)
-
-**Indexes:** `UQ_users_email` (unique), `UQ_users_google_id` (unique), `UQ_users_microsoft_id` (unique)
+**UserStatus enum:** `ACTIVE`, `INACTIVE`, `SUSPENDED`
 
 ---
 
-#### RefreshToken (`refresh_tokens`)
+## Roles & Permissions
 
-**File:** [`src/modules/auth/entities/refresh-token.entity.ts`](src/modules/auth/entities/refresh-token.entity.ts:21)
+### Roles
 
-| Attribute | Type | Nullable | Description |
-|-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `userId` | `string` (UUID) | No | FK → `users.id` |
-| `tokenHash` | `string` (varchar 255) | No | SHA-256 hash of the refresh token (`select: false`) |
-| `expiresAt` | `timestamptz` | No | Token expiry |
-| `revokedAt` | `timestamptz` | Yes | Revocation timestamp |
-| `replacedByTokenId` | `string` (UUID) | Yes | FK → next token in rotation chain |
-| `userAgent` | `string` (varchar 500) | Yes | Client user agent |
-| `ipAddress` | `string` (varchar 100) | Yes | Client IP address |
-| `createdAt` | `timestamptz` | No | Creation timestamp |
+**Controller:** `src/modules/roles/roles.controller.ts`  
+**Base Path:** `/roles` (mounted at root, no module prefix)
 
-**Relationships:**
-- `user` → `User` (many-to-one)
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `GET` | `/roles` | List all roles | Bearer | None |
+| `GET` | `/roles/:id` | Get a role by ID | Bearer | None |
+| `POST` | `/roles` | Create a role | Bearer | None |
+| `PATCH` | `/roles/:id` | Update a role | Bearer | None |
+| `DELETE` | `/roles/:id` | Deactivate a role | Bearer | None |
+| `POST` | `/users/:userId/roles` | Assign a role to a user | Bearer | None |
+| `GET` | `/users/:userId/roles` | Get user's roles | Bearer | None |
+| `DELETE` | `/users/:userId/roles/:roleId` | Remove a role from a user | Bearer | None |
 
-**Indexes:** `UQ_refresh_tokens_token_hash` (unique), `IDX_refresh_tokens_user_id`
-
----
-
-### 3.2 Access Control
-
-#### Role (`roles`)
-
-| Attribute | Type | Nullable | Description |
-|-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `name` | `string` | No | Role display name |
-| `code` | `string` | No | Unique role code |
-| `description` | `string` | Yes | Role description |
-| `isActive` | `boolean` | No | Whether role is active |
-| `createdAt` / `updatedAt` | `timestamptz` | No | Timestamps |
-
-**Relationships:**
-- `userRoles` → `UserRole[]`
-- `rolePermissions` → `RolePermission[]`
-
----
-
-#### Permission (`permissions`)
-
-**File:** [`src/modules/permissions/entities/permission.entity.ts`](src/modules/permissions/entities/permission.entity.ts:21)
-
-| Attribute | Type | Nullable | Description |
-|-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `name` | `string` (varchar 150) | No | Permission display name |
-| `code` | `string` (varchar 150) | No | Unique code used in `@RequirePermissions()` (e.g. `students.create`) |
-| `module` | `string` (varchar 100) | No | Module namespace |
-| `description` | `string` (text) | Yes | Human-readable description |
-| `createdAt` / `updatedAt` | `timestamptz` | No | Timestamps |
-
-**Relationships:**
-- `rolePermissions` → `RolePermission[]`
-
-**Indexes:** `UQ_permissions_code` (unique)
-
----
-
-#### UserRole (`user_roles`)
-
-Join entity linking users to roles. Attributes: `id`, `userId`, `roleId`, `createdAt`, `updatedAt`.
-
----
-
-#### RolePermission (`role_permissions`)
-
-Join entity linking roles to permissions. Attributes: `id`, `roleId`, `permissionId`, `createdAt`.
-
----
-
-### 3.3 Audit
-
-#### AuditLog (`audit_logs`)
-
-**File:** [`src/modules/audit-logs/entities/audit-log.entity.ts`](src/modules/audit-logs/entities/audit-log.entity.ts:14)
-
-| Attribute | Type | Nullable | Description |
-|-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `actorUserId` | `string` (UUID) | Yes | User who performed the action |
-| `action` | `string` (varchar 100) | No | Action name (e.g. `CREATE_USER`) |
-| `entityType` | `string` (varchar 100) | No | Type of entity affected |
-| `entityId` | `string` (UUID) | Yes | ID of affected entity |
-| `description` | `string` (text) | Yes | Human-readable description |
-| `oldValues` | `jsonb` | Yes | Previous values snapshot |
-| `newValues` | `jsonb` | Yes | New values snapshot |
-| `metadata` | `jsonb` | Yes | Additional context |
-| `ipAddress` | `string` (varchar 45) | Yes | Actor IP |
-| `userAgent` | `string` (text) | Yes | Actor user agent |
-| `requestId` | `string` (varchar 100) | Yes | Correlation request ID |
-| `createdAt` | `timestamptz` | No | Creation timestamp |
-
-**Relationships:**
-- `actor` → `User` (many-to-one, nullable)
-
-**Indexes:** `IDX_audit_logs_actor_user_id`, `IDX_audit_logs_entity`, `IDX_audit_logs_action`, `IDX_audit_logs_created_at`
-
----
-
-### 3.4 Students & Trainers
-
-#### Student (`students`)
-
-**File:** [`src/modules/students/entities/student.entity.ts`](src/modules/students/entities/student.entity.ts:28)
+**Role Entity** (`src/modules/roles/entities/role.entity.ts`):
 
 | Attribute | Type | Nullable | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `id` | `string` (UUID) | No | auto | Primary key |
-| `studentCode` | `string` (varchar 30) | No | unique | Student code |
-| `userId` | `string` (UUID) | Yes | unique | FK → `users.id` (zero-or-one link) |
-| `firstName` | `string` (varchar 100) | No | — | First name |
-| `lastName` | `string` (varchar 100) | No | — | Last name |
-| `gender` | `StudentGender` enum | Yes | — | Gender |
-| `dateOfBirth` | `date` | Yes | — | Date of birth |
-| `email` | `string` (varchar 255) | Yes | — | Student email |
-| `phone` | `string` (varchar 30) | Yes | — | Phone |
-| `address` | `string` (text) | Yes | — | Address |
-| `organization` | `string` (varchar 200) | Yes | — | Organization |
-| `position` | `string` (varchar 200) | Yes | — | Job position |
-| `registrationSource` | `StudentRegistrationSource` enum | No | `ADMIN` | Source of registration |
-| `isGuest` | `boolean` | No | `false` | Guest registration flag |
-| `guardianName` | `string` (varchar 200) | Yes | — | Guardian name |
-| `guardianPhone` | `string` (varchar 30) | Yes | — | Guardian phone |
-| `guardianRelationship` | `string` (varchar 50) | Yes | — | Guardian relationship |
-| `status` | `StudentStatus` enum | No | `ACTIVE` | `ACTIVE` \| `INACTIVE` \| `SUSPENDED` |
-| `notes` | `string` (text) | Yes | — | Notes |
-| `createdBy` / `updatedBy` | `string` (UUID) | Yes | — | Audit user IDs |
-| `createdAt` / `updatedAt` / `deletedAt` | `timestamptz` | — | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `name` | varchar(100) | No | - | Role display name |
+| `code` | varchar(100) | No | unique | Role code (e.g., `SUPER_ADMIN`) |
+| `description` | text | Yes | - | Role description |
+| `isSystem` | boolean | No | `false` | Protected system role |
+| `isActive` | boolean | No | `true` | Whether role is active |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
 
-**Relationships:**
-- `user` → `User` (one-to-one)
-
-**Indexes:** `UQ_students_student_code` (unique), `UQ_students_user_id` (unique), `IDX_students_status`, `IDX_students_name`
-
----
-
-#### Trainer (`trainers`)
-
-Trainer profile entity (similar structure to Student). Attributes include: `id`, `trainerCode`, `userId`, `firstName`, `lastName`, `gender`, `dateOfBirth`, `email`, `phone`, `address`, `organization`, `position`, `specialization`, `bio`, `status`, `notes`, `createdBy`, `updatedBy`, timestamps.
-
----
-
-### 3.5 Courses
-
-#### CourseCategory (`courses`)
+**UserRole Entity** (`src/modules/roles/entities/user-role.entity.ts`):
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `name` | `string` | No | Category name |
-| `code` | `string` | No | Unique code |
-| `description` | `string` | Yes | Description |
-| `isActive` | `boolean` | No | Active flag |
-| `createdAt` / `updatedAt` / `deletedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `userId` | UUID | No | FK to users |
+| `roleId` | UUID | No | FK to roles |
+| `assignedBy` | UUID | Yes | User who granted the role |
+| `assignedAt` | timestamptz | No | auto | Assignment timestamp |
 
----
+### Permissions
 
-#### Course (`courses`)
+**Entity:** `src/modules/permissions/entities/permission.entity.ts`
 
-**File:** [`src/modules/courses/entities/course.entity.ts`](src/modules/courses/entities/course.entity.ts:29)
+| Attribute | Type | Nullable | Description |
+|-----------|------|----------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `name` | varchar(150) | No | - | Permission display name |
+| `code` | varchar(150) | No | unique | Permission code (e.g., `students.create`) |
+| `module` | varchar(100) | No | - | Module name |
+| `description` | text | Yes | - | Permission description |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+
+**RolePermission Entity** (`src/modules/permissions/entities/role-permission.entity.ts`):
 
 | Attribute | Type | Nullable | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `id` | `string` (UUID) | No | auto | Primary key |
-| `courseCode` | `string` (varchar 30) | No | unique | Course code |
-| `categoryId` | `string` (UUID) | No | FK → `course_categories.id` |
-| `title` | `string` (varchar 200) | No | — | Course title |
-| `slug` | `string` (varchar 220) | No | unique | URL slug |
-| `shortDescription` | `string` (varchar 500) | Yes | — | Short description |
-| `description` | `string` (text) | Yes | — | Full description |
-| `learningObjectives` | `string[]` (jsonb) | Yes | — | Learning objectives array |
-| `level` | `CourseLevel` enum | No | `BEGINNER` | `BEGINNER` \| `INTERMEDIATE` \| `ADVANCED` |
-| `learningMode` | `LearningMode` enum | Yes | — | Delivery mode |
-| `durationHours` | `smallint` | No | — | Duration in hours |
-| `price` | `string` (numeric 12,2) | No | `0` | Standard price (string for precision) |
-| `currency` | `string` (varchar 3) | No | `USD` | ISO currency code |
-| `thumbnailUrl` | `string` (text) | Yes | — | Thumbnail image URL |
-| `status` | `CourseStatus` enum | No | `DRAFT` | `DRAFT` \| `PUBLISHED` \| `ARCHIVED` |
-| `createdBy` / `updatedBy` | `string` (UUID) | Yes | — | Audit user IDs |
-| `createdAt` / `updatedAt` / `deletedAt` | `timestamptz` | — | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `roleId` | UUID | No | FK to roles |
+| `permissionId` | UUID | No | FK to permissions |
+| `dataScope` | enum | No | `OWN` | Data scope (OWN, ALL, etc.) |
+| `assignedAt` | timestamptz | No | auto | Assignment timestamp |
 
-**Relationships:**
-- `category` → `CourseCategory` (many-to-one)
-
-**Indexes:** `UQ_courses_course_code` (unique), `UQ_courses_slug` (unique), `IDX_courses_category_id`, `IDX_courses_status`, `IDX_courses_level`
+**DataScope enum:** `OWN`, `ALL`, `TEAM`, `DEPARTMENT`
 
 ---
 
-### 3.6 Batches
+## Students
 
-#### Batch (`batches`)
+**Controller:** `src/modules/students/students.controller.ts`  
+**Base Path:** `/students`
 
-**File:** [`src/modules/batches/entities/batch.entity.ts`](src/modules/batches/entities/batch.entity.ts:29)
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/students` | Register a new student | Bearer | `students.create` |
+| `GET` | `/students` | List students (paginated, searchable) | Bearer | `students.read` |
+| `GET` | `/students/:id` | Get a student by ID | Bearer | `students.read` |
+| `PATCH` | `/students/:id` | Update a student profile | Bearer | `students.update` |
+| `PATCH` | `/students/:id/deactivate` | Deactivate a student | Bearer | `students.update` |
+| `DELETE` | `/students/:id` | Soft-delete a student | Bearer | `students.delete` |
+| `PATCH` | `/students/:id/restore` | Restore a soft-deleted student | Bearer | `students.update` |
+
+**Student Entity** (`src/modules/students/entities/student.entity.ts`):
 
 | Attribute | Type | Nullable | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `id` | `string` (UUID) | No | auto | Primary key |
-| `batchCode` | `string` (varchar 40) | No | unique | Batch code |
-| `courseId` | `string` (UUID) | No | FK → `courses.id` |
-| `name` | `string` (varchar 150) | No | — | Batch name |
-| `description` | `string` (text) | Yes | — | Description |
-| `startDate` | `date` | No | — | Batch start date |
-| `endDate` | `date` | No | — | Batch end date |
-| `enrollmentStartDate` | `date` | No | — | Enrollment opens |
-| `enrollmentEndDate` | `date` | No | — | Enrollment closes |
-| `capacity` | `smallint` | No | — | Max students |
-| `price` | `string` (numeric 12,2) | Yes | — | Batch-specific price override |
-| `currency` | `string` (varchar 3) | No | `USD` | Currency |
-| `status` | `BatchStatus` enum | No | `DRAFT` | `DRAFT` \| `ONGOING` \| `COMPLETED` \| `CANCELLED` |
-| `isPubliclyAvailable` | `boolean` | No | `true` | Visible in public catalog |
-| `createdBy` / `updatedBy` | `string` (UUID) | Yes | — | Audit user IDs |
-| `createdAt` / `updatedAt` / `deletedAt` | `timestamptz` | — | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `studentCode` | varchar(30) | No | unique | Student code |
+| `userId` | UUID | Yes | unique | FK to users (zero-or-one) |
+| `firstName` | varchar(100) | No | - | First name |
+| `lastName` | varchar(100) | No | - | Last name |
+| `gender` | enum | Yes | - | StudentGender (MALE/FEMALE/OTHER) |
+| `dateOfBirth` | date | Yes | - | Date of birth |
+| `email` | varchar(255) | Yes | - | Email address |
+| `phone` | varchar(30) | Yes | - | Phone number |
+| `address` | text | Yes | - | Address |
+| `organization` | varchar(200) | Yes | - | Organization |
+| `position` | varchar(200) | Yes | - | Position/title |
+| `registrationSource` | enum | No | `ADMIN` | StudentRegistrationSource |
+| `isGuest` | boolean | No | `false` | Guest student flag |
+| `guardianName` | varchar(200) | Yes | - | Guardian name |
+| `guardianPhone` | varchar(30) | Yes | - | Guardian phone |
+| `guardianRelationship` | varchar(50) | Yes | - | Guardian relationship |
+| `status` | enum | No | `ACTIVE` | StudentStatus (ACTIVE/INACTIVE/SUSPENDED) |
+| `notes` | text | Yes | - | Notes |
+| `createdBy` | UUID | Yes | - | Creator user ID |
+| `updatedBy` | UUID | Yes | - | Updater user ID |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+| `deletedAt` | timestamptz | Yes | - | Soft delete timestamp |
 
-**Relationships:**
-- `course` → `Course` (many-to-one)
-- `creator` / `updater` → `User` (many-to-one)
-- `trainers` → `BatchTrainer[]` (one-to-many)
-- `schedules` → `BatchSchedule[]` (one-to-many)
-- `statusHistory` → `BatchStatusHistory[]` (one-to-many)
-
-**Indexes:** `UQ_batches_batch_code` (unique), `IDX_batches_course_id`, `IDX_batches_status`, `IDX_batches_start_date`
-
----
-
-#### BatchSchedule (`batch_schedules`)
-
-**File:** [`src/modules/batches/entities/batch-schedule.entity.ts`](src/modules/batches/entities/batch-schedule.entity.ts:25)
-
-| Attribute | Type | Nullable | Description |
-|-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `batchId` | `string` (UUID) | No | FK → `batches.id` |
-| `day` | `BatchScheduleDay` enum | No | Day of week |
-| `startTime` | `time` | No | Session start time |
-| `endTime` | `time` | No | Session end time |
-| `roomName` | `string` (varchar 100) | Yes | Room name |
-| `locationNote` | `string` (varchar 255) | Yes | Location notes |
-| `isActive` | `boolean` | No | `true` | Active flag |
-| `createdAt` | `timestamptz` | No | Creation timestamp |
-
-**Relationships:**
-- `batch` → `Batch` (many-to-one)
-
-**Indexes:** `IDX_batch_schedules_batch_id`
+**StudentRegistrationSource enum:** `ADMIN`, `SELF`, `GUEST`, `IMPORT`
 
 ---
 
-#### BatchTrainer (`batch_trainers`)
+## Trainers
 
-Join entity linking batches to trainers. Attributes: `id`, `batchId`, `trainerId`, `assignedAt`, `assignedBy`, `createdAt`.
+**Controller:** `src/modules/trainers/trainers.controller.ts`  
+**Base Path:** `/trainers`
 
----
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/trainers` | Register a new trainer | Bearer | `trainers.create` |
+| `GET` | `/trainers` | List trainers (paginated, searchable) | Bearer | `trainers.read` |
+| `GET` | `/trainers/me` | Get current trainer profile | Bearer | `trainers.read` |
+| `GET` | `/trainers/:id` | Get a trainer by ID | Bearer | `trainers.read` |
+| `PATCH` | `/trainers/me` | Update current trainer profile | Bearer | `trainers.update` |
+| `PATCH` | `/trainers/:id` | Update a trainer profile | Bearer | `trainers.update` |
+| `PATCH` | `/trainers/:id/deactivate` | Deactivate a trainer | Bearer | `trainers.update` |
+| `DELETE` | `/trainers/:id` | Soft-delete a trainer | Bearer | `trainers.delete` |
+| `PATCH` | `/trainers/:id/restore` | Restore a soft-deleted trainer | Bearer | `trainers.update` |
 
-#### BatchStatusHistory (`batch_status_histories`)
-
-Audit trail for batch status changes. Attributes: `id`, `batchId`, `fromStatus`, `toStatus`, `reason`, `changedBy`, `changedAt`.
-
----
-
-### 3.7 Enrollments
-
-#### Enrollment (`enrollments`)
-
-**File:** [`src/modules/enrollments/entities/enrollment.entity.ts`](src/modules/enrollments/entities/enrollment.entity.ts:32)
+**Trainer Entity** (`src/modules/trainers/entities/trainer.entity.ts`):
 
 | Attribute | Type | Nullable | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `id` | `string` (UUID) | No | auto | Primary key |
-| `enrollmentNumber` | `string` (varchar 50) | No | unique | Enrollment number |
-| `studentId` | `string` (UUID) | No | FK → `students.id` |
-| `batchId` | `string` (UUID) | No | FK → `batches.id` |
-| `source` | `EnrollmentSource` enum | No | `ADMIN` | Enrollment source |
-| `status` | `EnrollmentStatus` enum | No | `PENDING` | `PENDING` \| `CONFIRMED` \| `ACTIVE` \| `COMPLETED` \| `CANCELLED` \| `REFUNDED` |
-| `basePrice` | `string` (numeric 12,2) | No | — | Snapshot of base price |
-| `discountAmount` | `string` (numeric 12,2) | No | `0.00` | Discount applied |
-| `finalPrice` | `string` (numeric 12,2) | No | — | Final price (base - discount) |
-| `currency` | `string` (varchar 3) | No | — | Currency |
-| `publicReference` | `string` (varchar 100) | Yes | — | Secure public lookup reference |
-| `enrolledAt` | `timestamptz` | No | `CURRENT_TIMESTAMP` | Enrollment timestamp |
-| `confirmedAt` | `timestamptz` | Yes | — | Confirmation timestamp |
-| `cancelledAt` | `timestamptz` | Yes | — | Cancellation timestamp |
-| `notes` | `string` (text) | Yes | — | Notes |
-| `createdBy` / `updatedBy` | `string` (UUID) | Yes | — | Audit user IDs |
-| `createdAt` / `updatedAt` / `deletedAt` | `timestamptz` | — | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `trainerCode` | varchar(30) | No | unique | Trainer code |
+| `userId` | UUID | Yes | unique | FK to users |
+| `firstName` | varchar(100) | No | - | First name |
+| `lastName` | varchar(100) | No | - | Last name |
+| `gender` | enum | Yes | - | StudentGender |
+| `dateOfBirth` | date | Yes | - | Date of birth |
+| `email` | varchar(255) | Yes | - | Email address |
+| `phone` | varchar(30) | Yes | - | Phone number |
+| `address` | text | Yes | - | Address |
+| `qualification` | varchar(200) | Yes | - | Qualification |
+| `specialization` | varchar(255) | Yes | - | Specialization |
+| `experienceYears` | smallint | No | `0` | Years of experience |
+| `bio` | text | Yes | - | Biography |
+| `employmentType` | enum | No | `FULL_TIME` | TrainerEmploymentType |
+| `hireDate` | date | Yes | - | Hire date |
+| `status` | enum | No | `ACTIVE` | TrainerStatus (ACTIVE/INACTIVE/SUSPENDED) |
+| `notes` | text | Yes | - | Notes |
+| `createdBy` | UUID | Yes | - | Creator user ID |
+| `updatedBy` | UUID | Yes | - | Updater user ID |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+| `deletedAt` | timestamptz | Yes | - | Soft delete timestamp |
 
-**Relationships:**
-- `student` → `Student` (many-to-one)
-- `batch` → `Batch` (many-to-one)
-- `creator` / `updater` → `User` (many-to-one)
-- `statusHistory` → `EnrollmentStatusHistory[]` (one-to-many)
-
-**Indexes:** `UQ_enrollments_enrollment_number` (unique), `IDX_enrollments_student_id`, `IDX_enrollments_batch_id`, `IDX_enrollments_status`
-
----
-
-#### EnrollmentStatusHistory (`enrollment_status_histories`)
-
-Audit trail for enrollment status changes. Attributes: `id`, `enrollmentId`, `fromStatus`, `toStatus`, `reason`, `changedBy`, `changedAt`.
+**TrainerEmploymentType enum:** `FULL_TIME`, `PART_TIME`, `VISITING`, `CONTRACT`
 
 ---
 
-### 3.8 Payments
+## Courses
 
-#### Payment (`payments`)
+**Controller:** `src/modules/courses/courses.controller.ts`  
+**Base Path:** `/courses`
 
-**File:** [`src/modules/payments/entities/payment.entity.ts`](src/modules/payments/entities/payment.entity.ts:37)
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/courses` | Create a new course | Bearer | `courses.create` |
+| `GET` | `/courses` | List courses (paginated, searchable) | Bearer | `courses.read` |
+| `GET` | `/courses/:id` | Get a course by ID | Bearer | `courses.read` |
+| `PATCH` | `/courses/:id` | Update a course | Bearer | `courses.update` |
+| `PATCH` | `/courses/:id/publish` | Publish a draft course | Bearer | `courses.publish` |
+| `PATCH` | `/courses/:id/archive` | Archive a course | Bearer | `courses.archive` |
+| `DELETE` | `/courses/:id` | Soft-delete a course | Bearer | `courses.delete` |
 
-| Attribute | Type | Nullable | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `id` | `string` (UUID) | No | auto | Primary key |
-| `paymentNumber` | `string` (varchar 50) | No | unique | Payment number |
-| `receiptNumber` | `string` (varchar 50) | Yes | — | Legacy receipt number (deprecated) |
-| `enrollmentId` | `string` (UUID) | Yes | FK → `enrollments.id` |
-| `studentId` | `string` (UUID) | Yes | FK → `students.id` |
-| `invoiceId` | `string` (UUID) | Yes | FK → `invoices.id` |
-| `amount` | `string` (numeric 12,2) | No | — | Payment amount |
-| `currency` | `string` (varchar 3) | No | — | Currency |
-| `method` | `PaymentMethod` enum | No | — | Payment method |
-| `provider` | `PaymentProvider` enum | No | `MANUAL` | `aba_payway` \| `bakong` \| `manual` |
-| `status` | `PaymentStatus` enum | No | `PENDING` | `PENDING` \| `PROCESSING` \| `SUCCEEDED` \| `FAILED` \| `REFUNDED` \| `CANCELLED` |
-| `transactionReference` | `string` (varchar 150) | Yes | — | Provider transaction reference |
-| `proofUrl` | `string` (text) | Yes | — | Payment proof image URL |
-| `notes` | `string` (text) | Yes | — | Notes |
-| `idempotencyKey` | `string` (varchar 100) | Yes | — | Idempotency key |
-| `receivedAt` | `timestamptz` | Yes | — | Payment received timestamp |
-| `verifiedAt` | `timestamptz` | Yes | — | Verification timestamp |
-| `verifiedBy` | `string` (UUID) | Yes | FK → `users.id` |
-| `createdBy` | `string` (UUID) | Yes | — | Audit user ID |
-| `createdAt` / `updatedAt` / `deletedAt` | `timestamptz` | — | — | Timestamps |
-
-**Relationships:**
-- `enrollment` → `Enrollment` (many-to-one)
-- `student` → `Student` (many-to-one)
-- `invoice` → `Invoice` (many-to-one)
-- `verifier` / `creator` → `User` (many-to-one)
-- `statusHistory` → `PaymentStatusHistory[]` (one-to-many)
-- `refunds` → `PaymentRefund[]` (one-to-many)
-
-**Indexes:** `UQ_payments_payment_number` (unique), `UQ_payments_receipt_number` (unique), `IDX_payments_enrollment_id`, `IDX_payments_student_id`, `IDX_payments_invoice_id`, `IDX_payments_status`, `IDX_payments_created_at`
-
----
-
-#### PaymentRefund (`payment_refunds`)
-
-| Attribute | Type | Nullable | Description |
-|-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `paymentId` | `string` (UUID) | No | FK → `payments.id` |
-| `refundNumber` | `string` (varchar 50) | No | unique |
-| `amount` | `string` (numeric 12,2) | No | Refund amount |
-| `currency` | `string` (varchar 3) | No | Currency |
-| `reason` | `string` (text) | Yes | Refund reason |
-| `status` | `RefundStatus` enum | No | `PENDING` \| `APPROVED` \| `PROCESSING` \| `SUCCEEDED` \| `REJECTED` |
-| `requestedBy` | `string` (UUID) | No | User who requested |
-| `approvedBy` | `string` (UUID) | Yes | User who approved |
-| `processedBy` | `string` (UUID) | Yes | User who processed |
-| `completedAt` | `timestamptz` | Yes | Completion timestamp |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
-
-**Relationships:**
-- `payment` → `Payment` (many-to-one)
-
----
-
-#### PaymentStatusHistory (`payment_status_histories`)
-
-Audit trail for payment status changes. Attributes: `id`, `paymentId`, `fromStatus`, `toStatus`, `reason`, `changedBy`, `changedAt`.
-
----
-
-### 3.9 Invoices & Receipts
-
-#### Invoice (`invoices`)
-
-**File:** [`src/modules/invoices/entities/invoice.entity.ts`](src/modules/invoices/entities/invoice.entity.ts:37)
+**Course Entity** (`src/modules/courses/entities/course.entity.ts`):
 
 | Attribute | Type | Nullable | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `id` | `string` (UUID) | No | auto | Primary key |
-| `invoiceNumber` | `string` (varchar 50) | No | unique | Invoice number |
-| `enrollmentId` | `string` (UUID) | Yes | FK → `enrollments.id` |
-| `studentId` | `string` (UUID) | Yes | FK → `students.id` |
-| `studentMembershipId` | `string` (UUID) | Yes | FK → `student_memberships.id` |
-| `subscriptionId` | `string` (UUID) | Yes | FK → `subscriptions.id` |
-| `billingPeriodStart` | `timestamptz` | Yes | — | Billing period start |
-| `billingPeriodEnd` | `timestamptz` | Yes | — | Billing period end |
-| `billingPurpose` | `string` (varchar 50) | No | `enrollment_fee` | Purpose of billing |
-| `status` | `InvoiceStatus` enum | No | `DRAFT` | `DRAFT` \| `ISSUED` \| `PAID` \| `PARTIALLY_PAID` \| `VOID` \| `OVERDUE` |
-| `billToName` | `string` (varchar 200) | No | — | Billed party name |
-| `billToEmail` | `string` (varchar 255) | Yes | — | Billed party email |
-| `billToPhone` | `string` (varchar 30) | Yes | — | Billed party phone |
-| `invoiceDate` | `date` | No | — | Invoice date |
-| `dueDate` | `date` | Yes | — | Due date |
-| `currency` | `string` (varchar 3) | No | `USD` | Currency |
-| `subtotal` | `string` (numeric 12,2) | No | `0` | Subtotal |
-| `discountAmount` | `string` (numeric 12,2) | No | `0` | Discount |
-| `taxAmount` | `string` (numeric 12,2) | No | `0` | Tax |
-| `totalAmount` | `string` (numeric 12,2) | No | — | Total |
-| `notes` | `string` (text) | Yes | — | Notes |
-| `createdBy` | `string` (UUID) | Yes | — | Audit user ID |
-| `issuedAt` | `timestamptz` | Yes | — | Issue timestamp |
-| `voidedAt` / `voidedBy` / `voidReason` | — | Yes | — | Void audit fields |
-| `createdAt` / `updatedAt` / `deletedAt` | `timestamptz` | — | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `courseCode` | varchar(30) | No | unique | Course code |
+| `categoryId` | UUID | No | FK to course_categories |
+| `title` | varchar(200) | No | - | Course title |
+| `slug` | varchar(220) | No | unique | URL slug |
+| `shortDescription` | varchar(500) | Yes | - | Short description |
+| `description` | text | Yes | - | Full description |
+| `learningObjectives` | jsonb (string[]) | Yes | - | Learning objectives array |
+| `level` | enum | No | `BEGINNER` | CourseLevel |
+| `learningMode` | enum | Yes | - | LearningMode |
+| `durationHours` | smallint | No | - | Duration in hours |
+| `price` | numeric(12,2) | No | `0` | Standard price (string) |
+| `currency` | varchar(3) | No | `USD` | CourseCurrency |
+| `thumbnailUrl` | text | Yes | - | Thumbnail image URL |
+| `status` | enum | No | `DRAFT` | CourseStatus (DRAFT/PUBLISHED/ARCHIVED) |
+| `createdBy` | UUID | Yes | - | Creator user ID |
+| `updatedBy` | UUID | Yes | - | Updater user ID |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+| `deletedAt` | timestamptz | Yes | - | Soft delete timestamp |
 
-**Relationships:**
-- `enrollment` → `Enrollment` (many-to-one)
-- `student` → `Student` (many-to-one)
-- `studentMembership` → `StudentMembership` (many-to-one)
-- `subscription` → `Subscription` (many-to-one)
-- `creator` → `User` (many-to-one)
-- `items` → `InvoiceItem[]` (one-to-many)
-- `statusHistory` → `InvoiceStatusHistory[]` (one-to-many)
+**CourseLevel enum:** `BEGINNER`, `INTERMEDIATE`, `ADVANCED`
 
-**Check constraint:** `CHK_invoice_billing_subject` — exactly one of enrollment_id, student_membership_id, subscription_id must be set.
+**CourseStatus enum:** `DRAFT`, `PUBLISHED`, `ARCHIVED`
 
-**Indexes:** `UQ_invoices_invoice_number` (unique), plus partial unique indexes per subject type.
+**CourseCurrency enum:** `USD`, `KHR`, `THB`
 
 ---
 
-#### InvoiceItem (`invoice_items`)
+## Course Categories
 
-Line items on an invoice. Attributes: `id`, `invoiceId`, `description`, `quantity`, `unitPrice`, `amount`, `createdAt`.
+**Controller:** `src/modules/courses/course-categories.controller.ts`  
+**Base Path:** `/course-categories`
 
----
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/course-categories` | Create a course category | Bearer | None |
+| `GET` | `/course-categories` | List course categories | Bearer | None |
+| `GET` | `/course-categories/:id` | Get a category by ID | Bearer | None |
+| `PATCH` | `/course-categories/:id` | Update a category | Bearer | None |
+| `DELETE` | `/course-categories/:id` | Deactivate a category | Bearer | None |
 
-#### InvoiceStatusHistory (`invoice_status_histories`)
-
-Audit trail for invoice status changes.
-
----
-
-#### Receipt (`receipts`)
-
-Receipt entity linked to payments. Attributes: `id`, `receiptNumber`, `paymentId`, `studentId`, `amount`, `currency`, `issuedAt`, `pdfUrl`, `createdAt`.
-
----
-
-### 3.10 Memberships & Subscriptions
-
-#### StudentMembership (`student_memberships`)
-
-| Attribute | Type | Nullable | Description |
-|-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `studentId` | `string` (UUID) | No | FK → `students.id` |
-| `membershipPlanId` | `string` (UUID) | No | FK → plan |
-| `status` | enum | No | `PENDING` \| `ACTIVE` \| `EXPIRED` \| `CANCELLED` |
-| `startDate` | `date` | No | — |
-| `endDate` | `date` | No | — |
-| `price` | `string` (numeric 12,2) | No | — |
-| `currency` | `string` (varchar 3) | No | — |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
-
----
-
-#### Subscription (`subscriptions`)
-
-| Attribute | Type | Nullable | Description |
-|-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `studentId` | `string` (UUID) | No | FK → `students.id` |
-| `planId` | `string` (UUID) | No | FK → plan |
-| `status` | enum | No | `PENDING` \| `ACTIVE` \| `PAUSED` \| `CANCELLED` \| `EXPIRED` |
-| `currentPeriodStart` | `timestamptz` | No | — |
-| `currentPeriodEnd` | `timestamptz` | No | — |
-| `cancelAtPeriodEnd` | `boolean` | No | `false` |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
-
----
-
-### 3.11 Promotions
-
-#### Promotion (`promotions`)
-
-**File:** [`src/modules/promotions/entities/promotion.entity.ts`](src/modules/promotions/entities/promotion.entity.ts:48)
+**CourseCategory Entity** (`src/modules/courses/entities/course-category.entity.ts`):
 
 | Attribute | Type | Nullable | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `id` | `string` (UUID) | No | auto | Primary key |
-| `name` | `string` (varchar 150) | No | — | Promotion name |
-| `code` | `string` (varchar 50) | Yes | unique | Promo code |
-| `description` | `string` (text) | Yes | — | Description |
-| `type` | `PromotionType` enum | No | — | `PERCENTAGE` \| `FIXED` \| `BOGO` \| `GROUP` \| `EARLY_BIRD` |
-| `discountType` | `DiscountType` enum | No | — | `PERCENTAGE` \| `FIXED` |
-| `discountValue` | `string` (numeric 12,2) | Yes | — | Discount value |
-| `currency` | `string` (varchar 3) | No | `USD` | Currency |
-| `startAt` | `timestamptz` | No | — | Validity start |
-| `endAt` | `timestamptz` | No | — | Validity end |
-| `minQuantity` | `int` | Yes | — | Minimum quantity |
-| `minOrderAmount` | `string` (numeric 12,2) | Yes | — | Minimum order amount |
-| `maxDiscountAmount` | `string` (numeric 12,2) | Yes | — | Maximum discount cap |
-| `usageLimit` | `int` | Yes | — | Total usage limit |
-| `usageLimitPerUser` | `int` | Yes | — | Per-user limit |
-| `buyQuantity` | `int` | Yes | — | BOGO: buy quantity |
-| `freeQuantity` | `int` | Yes | — | BOGO: free quantity |
-| `priority` | `int` | No | `0` | Promotion priority |
-| `status` | `PromotionStatus` enum | No | `DRAFT` | `DRAFT` \| `ACTIVE` \| `DISABLED` |
-| `createdBy` / `updatedBy` | `string` (UUID) | Yes | — | Audit user IDs |
-| `createdAt` / `updatedAt` / `deletedAt` | `timestamptz` | — | — | Timestamps |
-
-**Relationships:**
-- `courses` → `PromotionCourse[]`
-- `categories` → `PromotionCategory[]`
-- `batches` → `PromotionBatch[]`
-- `groupTiers` → `PromotionGroupTier[]`
-- `usages` → `PromotionUsage[]`
-- `snapshots` → `EnrollmentDiscountSnapshot[]`
-
-**Check constraints:** `CHK_promotions_discount_value`, `CHK_promotions_validity`, `CHK_promotions_usage_limits`, `CHK_promotions_bogo_quantities`
-
-**Indexes:** `UQ_promotions_code` (unique), `IDX_promotions_status`, `IDX_promotions_validity`
+| `id` | UUID (PK) | No | auto | Primary key |
+| `name` | varchar(100) | No | unique | Category name |
+| `code` | varchar(50) | No | unique | Category code |
+| `description` | text | Yes | - | Description |
+| `isActive` | boolean | No | `true` | Whether category is active |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
 
 ---
 
-#### PromotionUsage (`promotion_usages`)
+## Batches
 
-Redemption history. Attributes: `id`, `promotionId`, `enrollmentId`, `studentId`, `discountAmount`, `usedAt`.
+**Controller:** `src/modules/batches/batches.controller.ts`  
+**Base Path:** `/batches`
 
----
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/batches` | Create a batch for a published course | Bearer | `batches.create` |
+| `GET` | `/batches` | List batches (paginated, searchable) | Bearer | `batches.read` |
+| `GET` | `/batches/:id` | Get a batch by ID | Bearer | `batches.read` |
+| `PATCH` | `/batches/:id` | Update a batch | Bearer | `batches.update` |
+| `PATCH` | `/batches/:id/status` | Change batch status | Bearer | `batches.change_status` |
+| `DELETE` | `/batches/:id` | Soft-delete a batch | Bearer | `batches.delete` |
 
-#### EnrollmentDiscountSnapshot (`enrollment_discount_snapshots`)
-
-Snapshot of discount applied to an enrollment. Attributes: `id`, `promotionId`, `enrollmentId`, `studentId`, `discountAmount`, `finalPrice`, `createdAt`.
-
----
-
-### 3.12 Certificates
-
-#### Certificate (`certificates`)
-
-**File:** [`src/modules/certificates/entities/certificate.entity.ts`](src/modules/certificates/entities/certificate.entity.ts:26)
+**Batch Entity** (`src/modules/batches/entities/batch.entity.ts`):
 
 | Attribute | Type | Nullable | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `id` | `string` (UUID) | No | auto | Primary key |
-| `certificateNumber` | `string` (varchar 50) | No | unique | Certificate number |
-| `verificationCode` | `string` (varchar 100) | No | unique | Public verification code |
-| `studentId` | `string` (UUID) | No | FK → `students.id` |
-| `enrollmentId` | `string` (UUID) | Yes | FK → `enrollments.id` |
-| `courseId` | `string` (UUID) | Yes | FK → `courses.id` |
-| `batchId` | `string` (UUID) | Yes | FK → `batches.id` |
-| `templateId` | `string` (UUID) | No | FK → `certificate_templates.id` |
-| `templateVersion` | `int` | No | `1` | Template version at issuance |
-| `templateSnapshot` | `jsonb` | Yes | — | Template data snapshot |
-| `certificateType` | `CertificateType` enum | No | — | Type of certificate |
-| `studentNameSnapshot` | `string` (varchar 200) | No | — | Student name at issuance |
-| `courseTitleSnapshot` | `string` (varchar 200) | No | — | Course title at issuance |
-| `batchCodeSnapshot` | `string` (varchar 100) | Yes | — | Batch code at issuance |
-| `completionDate` | `date` | No | — | Completion date |
-| `issuedAt` | `timestamptz` | No | — | Issuance timestamp |
-| `issuedBy` | `string` (UUID) | No | FK → `users.id` |
-| `status` | `CertificateStatus` enum | No | `ISSUED` | `ISSUED` \| `REVOKED` \| `EXPIRED` |
-| `pdfUrl` | `string` (text) | Yes | — | PDF storage URL |
-| `expiresAt` | `timestamptz` | Yes | — | Expiration timestamp |
-| `revokedAt` / `revokedBy` / `revocationReason` | — | Yes | — | Revocation audit fields |
-| `createdBy` / `updatedBy` | `string` (UUID) | Yes | — | Audit user IDs |
-| `createdAt` / `updatedAt` / `deletedAt` | `timestamptz` | — | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `batchCode` | varchar(40) | No | unique | Batch code |
+| `courseId` | UUID | No | FK to courses |
+| `name` | varchar(150) | No | - | Batch name |
+| `description` | text | Yes | - | Description |
+| `startDate` | date | No | - | Batch start date |
+| `endDate` | date | No | - | Batch end date |
+| `enrollmentStartDate` | date | No | - | Enrollment window start |
+| `enrollmentEndDate` | date | No | - | Enrollment window end |
+| `capacity` | smallint | No | - | Maximum students |
+| `price` | numeric(12,2) | Yes | - | Price override (string) |
+| `currency` | varchar(3) | No | `USD` | Currency |
+| `status` | enum | No | `DRAFT` | BatchStatus |
+| `isPubliclyAvailable` | boolean | No | `true` | Public availability flag |
+| `createdBy` | UUID | Yes | - | Creator user ID |
+| `updatedBy` | UUID | Yes | - | Updater user ID |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+| `deletedAt` | timestamptz | Yes | - | Soft delete timestamp |
 
-**Relationships:**
-- `student` → `Student` (many-to-one)
-- `enrollment` → `Enrollment` (many-to-one)
-- `course` → `Course` (many-to-one)
-- `batch` → `Batch` (many-to-one)
-- `template` → `CertificateTemplate` (many-to-one)
+**BatchStatus enum:** `DRAFT`, `ENROLLMENT_OPEN`, `ONGOING`, `COMPLETED`, `CANCELLED`, `ARCHIVED`
 
-**Indexes:** `UQ_certificates_certificate_number` (unique), `UQ_certificates_verification_code` (unique), `UQ_certificates_enrollment_id` (unique, partial), plus status/date indexes.
+**Related Batch Entities:**
+- `BatchTrainer` - id, batchId, trainerId, createdAt
+- `BatchSchedule` - id, batchId, dayOfWeek, startTime, endTime, room, createdAt
+- `BatchStatusHistory` - id, batchId, status, reason, changedBy, changedAt
 
 ---
 
-#### CertificateTemplate (`certificate_templates`)
+## Enrollments
+
+**Controller:** `src/modules/enrollments/enrollments.controller.ts`  
+**Base Path:** `/enrollments`
+
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/enrollments` | Create an enrollment | Bearer | `enrollments.create` |
+| `GET` | `/enrollments` | List enrollments (paginated, searchable) | Bearer | `enrollments.read` |
+| `GET` | `/enrollments/:id` | Get an enrollment by ID | Bearer | `enrollments.read` |
+| `PATCH` | `/enrollments/:id` | Update enrollment notes | Bearer | `enrollments.update` |
+| `PATCH` | `/enrollments/:id/status` | Change enrollment status | Bearer | `enrollments.change_status` |
+| `DELETE` | `/enrollments/:id` | Soft-delete a cancelled enrollment | Bearer | `enrollments.delete` |
+
+**Enrollment Entity** (`src/modules/enrollments/entities/enrollment.entity.ts`):
+
+| Attribute | Type | Nullable | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `enrollmentNumber` | varchar(50) | No | unique | Enrollment number |
+| `studentId` | UUID | No | FK to students |
+| `batchId` | UUID | No | FK to batches |
+| `source` | enum | No | `ADMIN` | EnrollmentSource |
+| `status` | enum | No | `PENDING` | EnrollmentStatus |
+| `basePrice` | numeric(12,2) | No | - | Base price snapshot (string) |
+| `discountAmount` | numeric(12,2) | No | `0.00` | Discount amount (string) |
+| `finalPrice` | numeric(12,2) | No | - | Final price (string) |
+| `currency` | varchar(3) | No | - | Currency code |
+| `publicReference` | varchar(100) | Yes | - | Public lookup reference |
+| `enrolledAt` | timestamptz | No | `CURRENT_TIMESTAMP` | Enrollment timestamp |
+| `confirmedAt` | timestamptz | Yes | - | Confirmation timestamp |
+| `cancelledAt` | timestamptz | Yes | - | Cancellation timestamp |
+| `notes` | text | Yes | - | Notes |
+| `createdBy` | UUID | Yes | - | Creator user ID |
+| `updatedBy` | UUID | Yes | - | Updater user ID |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+| `deletedAt` | timestamptz | Yes | - | Soft delete timestamp |
+
+**EnrollmentStatus enum:** `PENDING`, `CONFIRMED`, `ACTIVE`, `COMPLETED`, `CANCELLED`, `REFUNDED`, `EXPIRED`
+
+**EnrollmentSource enum:** `ADMIN`, `SELF`, `GUEST`, `STAFF`
+
+**EnrollmentStatusHistory Entity:**
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `name` | `string` | No | Template name |
-| `code` | `string` | No | Unique code |
-| `description` | `string` | Yes | Description |
-| `content` | `jsonb` | No | Template content |
-| `isActive` | `boolean` | No | Active flag |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `enrollmentId` | UUID | No | FK to enrollments |
+| `status` | enum | No | New status |
+| `reason` | text | Yes | - | Change reason |
+| `changedBy` | UUID | Yes | - | User who made the change |
+| `changedAt` | timestamptz | No | auto | Change timestamp |
 
 ---
 
-#### CertificateIssuanceRequest (`certificate_issuance_requests`)
+## Payments
+
+**Controller:** `src/modules/payments/payments.controller.ts`  
+**Base Path:** `/payments`
+
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/payments` | Record a payment against an enrollment | Bearer | `payments.create` |
+| `GET` | `/payments` | List payments (paginated, searchable) | Bearer | `payments.read` |
+| `GET` | `/payments/balance/:enrollmentId` | Calculate outstanding balance | Bearer | `payments.read` |
+| `GET` | `/payments/:id` | Get a payment by ID | Bearer | `payments.read` |
+| `PATCH` | `/payments/:id/verify` | Verify a pending/processing payment | Bearer | `payments.verify` |
+| `PATCH` | `/payments/:id/reject` | Reject a pending/processing payment | Bearer | `payments.verify` |
+| `POST` | `/payments/bakong/qr` | Generate Bakong KHQR code | Bearer | `payments.create` |
+| `POST` | `/payments/bakong/simulate-webhook` | Simulate Bakong webhook (dev/test) | Bearer | `payments.create` |
+| `GET` | `/payments/:id/status` | Get payment status for polling | Bearer | `payments.read` |
+| `GET` | `/payments/bakong/:paymentId/check-status` | Check Bakong payment by MD5 | Bearer | `payments.read` |
+
+**Payment Entity** (`src/modules/payments/entities/payment.entity.ts`):
+
+| Attribute | Type | Nullable | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `paymentNumber` | varchar(50) | No | unique | Payment number |
+| `receiptNumber` | varchar(50) | Yes | unique | Receipt number (deprecated) |
+| `enrollmentId` | UUID | Yes | FK to enrollments |
+| `studentId` | UUID | Yes | FK to students |
+| `invoiceId` | UUID | Yes | FK to invoices |
+| `amount` | numeric(12,2) | No | - | Payment amount (string) |
+| `currency` | varchar(3) | No | - | Currency code |
+| `method` | enum | No | - | PaymentMethod |
+| `provider` | enum | No | `MANUAL` | PaymentProvider |
+| `status` | enum | No | `PENDING` | PaymentStatus |
+| `transactionReference` | varchar(150) | Yes | - | Provider transaction reference |
+| `bakongMd5` | varchar(255) | Yes | - | Bakong MD5 hash |
+| `expiresAt` | timestamptz | Yes | - | QR expiration |
+| `paidAt` | timestamptz | Yes | - | Payment confirmation time |
+| `transactionHash` | varchar(255) | Yes | - | Bakong transaction hash |
+| `receiverAccountId` | varchar(255) | Yes | - | Bakong receiver account |
+| `proofUrl` | text | Yes | - | Proof of payment URL |
+| `notes` | text | Yes | - | Notes |
+| `idempotencyKey` | varchar(100) | Yes | - | Idempotency key |
+| `receivedAt` | timestamptz | Yes | - | Payment received time |
+| `verifiedAt` | timestamptz | Yes | - | Verification time |
+| `verifiedBy` | UUID | Yes | FK to users | Verifier user ID |
+| `createdBy` | UUID | Yes | - | Creator user ID |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+| `deletedAt` | timestamptz | Yes | - | Soft delete timestamp |
+
+**PaymentMethod enum:** `CASH`, `BANK_TRANSFER`, `KHQR`, `MOBILE_BANKING`, `CARD`
+
+**PaymentProvider enum:** `MANUAL`, `ABA_PAYWAY`, `BAKONG`
+
+**PaymentStatus enum:** `PENDING`, `PROCESSING`, `SUCCEEDED`, `FAILED`, `EXPIRED`, `CANCELLED`, `REFUNDED`
+
+**PaymentStatusHistory Entity:**
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `studentId` | `string` (UUID) | No | FK → `students.id` |
-| `courseId` | `string` (UUID) | No | FK → `courses.id` |
-| `templateId` | `string` (UUID) | No | FK → `certificate_templates.id` |
-| `status` | `CertificateIssuanceRequestStatus` enum | No | `PENDING` \| `APPROVED` \| `REJECTED` |
-| `requestedAt` | `timestamptz` | No | — |
-| `reviewedAt` | `timestamptz` | Yes | — |
-| `reviewedBy` | `string` (UUID) | Yes | — |
-| `reviewNotes` | `string` (text) | Yes | — |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `paymentId` | UUID | No | FK to payments |
+| `status` | enum | No | New status |
+| `reason` | text | Yes | - | Change reason |
+| `changedBy` | UUID | Yes | - | User who made the change |
+| `changedAt` | timestamptz | No | auto | Change timestamp |
 
 ---
 
-### 3.13 LMS (Learning Management System)
+## Refunds
 
-#### LearningModule (`learning_modules`)
+**Controller:** `src/modules/payments/refunds.controller.ts`  
+**Base Path:** `/payments` (refund routes nested under payments)
+
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/payments/:paymentId/refunds` | Request a partial refund | Bearer | `refunds.create` |
+| `PATCH` | `/payments/refunds/:refundId/approve` | Approve a pending refund | Bearer | `refunds.approve` |
+| `PATCH` | `/payments/refunds/:refundId/reject` | Reject a pending refund | Bearer | `refunds.approve` |
+| `PATCH` | `/payments/refunds/:refundId/process` | Move approved refund to processing | Bearer | `refunds.process` |
+| `PATCH` | `/payments/refunds/:refundId/complete` | Complete a processing refund | Bearer | `refunds.process` |
+
+**PaymentRefund Entity** (`src/modules/payments/entities/payment-refund.entity.ts`):
+
+| Attribute | Type | Nullable | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `refundNumber` | varchar(50) | No | unique | Refund number |
+| `paymentId` | UUID | No | FK to payments |
+| `amount` | numeric(12,2) | No | - | Refund amount (string) |
+| `reason` | text | No | - | Refund reason |
+| `status` | enum | No | `PENDING` | RefundStatus |
+| `transactionReference` | varchar(150) | Yes | - | Provider transaction reference |
+| `requestedBy` | UUID | No | FK to users | Requesting user ID |
+| `approvedBy` | UUID | Yes | FK to users | Approving user ID |
+| `processedAt` | timestamptz | Yes | - | Processing timestamp |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+
+**RefundStatus enum:** `PENDING`, `APPROVED`, `PROCESSING`, `SUCCEEDED`, `FAILED`, `REJECTED`
+
+---
+
+## Promotions
+
+**Controller:** `src/modules/promotions/promotions.controller.ts`  
+**Base Path:** `/promotions`
+
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/promotions/preview` | Preview enrollment price with discount | Bearer | `enrollments.create` |
+| `POST` | `/promotions` | Create a promotion | Bearer | `promotions.create` |
+| `GET` | `/promotions` | List promotions (paginated, searchable) | Bearer | `promotions.read` |
+| `GET` | `/promotions/usage-overview` | Get usage statistics | Bearer | `promotions.reports.read` |
+| `GET` | `/promotions/:id` | Get a promotion by ID | Bearer | `promotions.read` |
+| `GET` | `/promotions/:id/usage-summary` | Get usage summary for one promotion | Bearer | `promotions.usage.read` |
+| `GET` | `/promotions/:id/usages` | Get paginated redemption history | Bearer | `promotions.usage.read` |
+| `GET` | `/promotions/:id/remaining-capacity` | Get remaining capacity | Bearer | `promotions.usage.read` |
+| `GET` | `/promotions/:id/export` | Export usage history as CSV | Bearer | `promotions.usage.export` |
+| `PATCH` | `/promotions/:id` | Update a promotion | Bearer | `promotions.update` |
+| `POST` | `/promotions/:id/activate` | Activate a promotion | Bearer | `promotions.activate` |
+| `POST` | `/promotions/:id/disable` | Disable a promotion | Bearer | `promotions.disable` |
+
+**Promotion Entity** (`src/modules/promotions/entities/promotion.entity.ts`):
+
+| Attribute | Type | Nullable | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `name` | varchar(150) | No | - | Promotion name |
+| `code` | varchar(50) | Yes | unique | Promotion code |
+| `description` | text | Yes | - | Description |
+| `type` | enum | No | - | PromotionType |
+| `discountType` | enum | No | - | DiscountType |
+| `discountValue` | numeric(12,2) | Yes | - | Discount value (string) |
+| `currency` | varchar(3) | No | `USD` | Currency |
+| `startAt` | timestamptz | No | - | Start date |
+| `endAt` | timestamptz | No | - | End date |
+| `minQuantity` | int | Yes | - | Minimum quantity |
+| `minOrderAmount` | numeric(12,2) | Yes | - | Minimum order amount |
+| `maxDiscountAmount` | numeric(12,2) | Yes | - | Maximum discount cap |
+| `usageLimit` | int | Yes | - | Total usage limit |
+| `usageLimitPerUser` | int | Yes | - | Per-user usage limit |
+| `buyQuantity` | int | Yes | - | BOGO: buy quantity |
+| `freeQuantity` | int | Yes | - | BOGO: free quantity |
+| `priority` | int | No | `0` | Promotion priority |
+| `status` | enum | No | `DRAFT` | PromotionStatus |
+| `createdBy` | UUID | Yes | - | Creator user ID |
+| `updatedBy` | UUID | Yes | - | Updater user ID |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+| `deletedAt` | timestamptz | Yes | - | Soft delete timestamp |
+
+**PromotionType enum:** `PERCENTAGE`, `FIXED_AMOUNT`, `BOGO`, `GROUP`, `EARLY_BIRD`, `REFERRAL`
+
+**PromotionStatus enum:** `DRAFT`, `ACTIVE`, `DISABLED`, `EXPIRED`
+
+**DiscountType enum:** `PERCENTAGE`, `FIXED_AMOUNT`
+
+**Related Promotion Entities:**
+- `PromotionCourse` - id, promotionId, courseId
+- `PromotionCategory` - id, promotionId, categoryId
+- `PromotionBatch` - id, promotionId, batchId
+- `PromotionGroupTier` - id, promotionId, minParticipants, discountValue
+- `PromotionUsage` - id, promotionId, enrollmentId, userId, discountAmount, usedAt
+- `EnrollmentDiscountSnapshot` - id, enrollmentId, promotionId, discountAmount, finalPrice
+
+---
+
+## Invoices
+
+**Controller:** `src/modules/invoices/invoices.controller.ts`  
+**Base Path:** `/invoices`
+
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/invoices` | Create and issue an invoice | Bearer | `invoices.create` |
+| `GET` | `/invoices` | List invoices (paginated, filtered) | Bearer | `invoices.read` |
+| `GET` | `/invoices/:id/pdf` | Download invoice PDF | Bearer | `invoices.read` |
+| `GET` | `/invoices/:id` | Get an invoice with items | Bearer | `invoices.read` |
+| `POST` | `/invoices/:id/void` | Void an invoice | Bearer | `invoices.void` |
+
+**Invoice Entity** (`src/modules/invoices/entities/invoice.entity.ts`):
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `courseId` | `string` (UUID) | No | FK → `courses.id` |
-| `title` | `string` | No | Module title |
-| `description` | `string` | Yes | Description |
-| `displayOrder` | `int` | No | Order within course |
-| `isPublished` | `boolean` | No | Published flag |
-| `isArchived` | `boolean` | No | Archived flag |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `invoiceNumber` | varchar(50) | No | unique | Invoice number |
+| `enrollmentId` | UUID | No | FK to enrollments |
+| `studentId` | UUID | No | FK to students |
+| `status` | enum | No | InvoiceStatus |
+| `subtotal` | numeric(12,2) | No | - | Subtotal amount |
+| `taxAmount` | numeric(12,2) | No | `0` | Tax amount |
+| `discountAmount` | numeric(12,2) | No | `0` | Discount amount |
+| `totalAmount` | numeric(12,2) | No | - | Total amount |
+| `currency` | varchar(3) | No | - | Currency code |
+| `issuedAt` | timestamptz | No | - | Issue timestamp |
+| `dueAt` | timestamptz | Yes | - | Due date |
+| `voidedAt` | timestamptz | Yes | - | Void timestamp |
+| `voidReason` | text | Yes | - | Void reason |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
 
----
+**InvoiceStatus enum:** `DRAFT`, `ISSUED`, `PAID`, `PARTIALLY_PAID`, `VOIDED`, `OVERDUE`
 
-#### Lesson (`lessons`)
-
-| Attribute | Type | Nullable | Description |
-|-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `learningModuleId` | `string` (UUID) | No | FK → `learning_modules.id` |
-| `title` | `string` | No | Lesson title |
-| `description` | `string` | Yes | Description |
-| `displayOrder` | `int` | No | Order within module |
-| `isPublished` | `boolean` | No | Published flag |
-| `isArchived` | `boolean` | No | Archived flag |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
-
----
-
-#### LearningMaterial (`learning_materials`)
+**InvoiceItem Entity:**
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `lessonId` | `string` (UUID) | No | FK → `lessons.id` |
-| `title` | `string` | No | Material title |
-| `description` | `string` | Yes | Description |
-| `type` | enum | No | `FILE` \| `LINK` |
-| `fileUrl` | `string` | Yes | File storage URL |
-| `linkUrl` | `string` | Yes | External link URL |
-| `displayOrder` | `int` | No | Order within lesson |
-| `fileSize` | `int` | Yes | File size in bytes |
-| `mimeType` | `string` | Yes | MIME type |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `invoiceId` | UUID | No | FK to invoices |
+| `description` | varchar(255) | No | - | Item description |
+| `quantity` | int | No | - | Quantity |
+| `unitPrice` | numeric(12,2) | No | - | Unit price |
+| `totalPrice` | numeric(12,2) | No | - | Total price |
 
 ---
 
-#### LessonProgress (`lesson_progress`)
+## Subscriptions
+
+**Controller:** `src/modules/subscriptions/subscriptions.controller.ts`  
+**Base Path:** `/subscriptions`
+
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/subscriptions/subscribe` | Subscribe authenticated student to a plan | Bearer | `subscriptions.create` |
+| `POST` | `/subscriptions/admin/subscribe` | Subscribe a student on their behalf | Bearer | `subscriptions.create` |
+| `GET` | `/subscriptions` | List subscriptions | Bearer | `subscriptions.read` |
+| `GET` | `/subscriptions/:id` | Get a subscription by ID | Bearer | `subscriptions.read` |
+| `GET` | `/subscriptions/:id/billing-cycles` | List billing cycles | Bearer | `subscriptions.read` |
+| `PATCH` | `/subscriptions/:id/cancel` | Cancel a subscription | Bearer | `subscriptions.cancel` |
+| `POST` | `/subscriptions/:id/retry-payment` | Retry payment for outstanding invoice | Bearer | `subscriptions.retry_payment` |
+| `PATCH` | `/subscriptions/:id/pause` | Pause a subscription | Bearer | `subscriptions.manage` |
+| `PATCH` | `/subscriptions/:id/resume` | Resume a subscription | Bearer | `subscriptions.manage` |
+
+**Subscription Entity** (`src/modules/subscriptions/entities/subscription.entity.ts`):
+
+| Attribute | Type | Nullable | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `subscriptionNumber` | varchar(50) | No | unique | Subscription number |
+| `studentId` | UUID | No | FK to students |
+| `planId` | UUID | No | FK to subscription_plans |
+| `status` | enum | No | `PENDING_PAYMENT` | SubscriptionStatus |
+| `planName` | varchar(150) | No | - | Snapshot of plan name |
+| `billingInterval` | enum | No | - | BillingInterval |
+| `intervalCount` | int | No | `1` | Interval multiplier |
+| `price` | numeric(12,2) | No | - | Price snapshot (string) |
+| `currency` | varchar(3) | No | - | Currency code |
+| `trialEndsAt` | timestamptz | Yes | - | Trial end date |
+| `currentPeriodStart` | timestamptz | Yes | - | Current period start |
+| `currentPeriodEnd` | timestamptz | Yes | - | Current period end |
+| `nextBillingAt` | timestamptz | Yes | - | Next billing date |
+| `cancelAtPeriodEnd` | boolean | No | `false` | Cancel at period end |
+| `cancelledAt` | timestamptz | Yes | - | Cancellation timestamp |
+| `cancellationReason` | text | Yes | - | Cancellation reason |
+| `createdBy` | UUID | Yes | - | Creator user ID |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+| `deletedAt` | timestamptz | Yes | - | Soft delete timestamp |
+
+**SubscriptionStatus enum:** `PENDING_PAYMENT`, `ACTIVE`, `PAST_DUE`, `PAUSED`, `CANCELLED`, `EXPIRED`
+
+**BillingInterval enum:** `MONTHLY`, `QUARTERLY`, `YEARLY`
+
+**SubscriptionPlan Entity:**
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `studentId` | `string` (UUID) | No | FK → `students.id` |
-| `lessonId` | `string` (UUID) | No | FK → `lessons.id` |
-| `isCompleted` | `boolean` | No | `false` |
-| `completedAt` | `timestamptz` | Yes | — |
-| `timeSpentSeconds` | `int` | No | `0` |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `name` | varchar(150) | No | - | Plan name |
+| `code` | varchar(50) | No | unique | Plan code |
+| `description` | text | Yes | - | Description |
+| `price` | numeric(12,2) | No | - | Plan price |
+| `currency` | varchar(3) | No | - | Currency |
+| `billingInterval` | enum | No | - | Billing interval |
+| `intervalCount` | int | No | `1` | Interval count |
+| `trialDays` | int | No | `0` | Trial days |
+| `isActive` | boolean | No | `true` | Whether plan is active |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
 
 ---
 
-#### Assignment (`assignments`)
+## Memberships
+
+**Controller:** `src/modules/memberships/memberships.controller.ts`  
+**Base Path:** `/memberships`
+
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/memberships/purchase` | Purchase a membership | Bearer | `memberships.purchase` |
+| `POST` | `/memberships/admin/purchase` | Purchase on behalf of a student | Bearer | `memberships.purchase` |
+| `GET` | `/memberships` | List memberships | Bearer | `memberships.read` |
+| `GET` | `/memberships/:id` | Get a membership by ID | Bearer | `memberships.read` |
+| `PATCH` | `/memberships/:id/cancel` | Cancel a membership | Bearer | `memberships.cancel` |
+| `POST` | `/memberships/:id/renew` | Renew a membership | Bearer | `memberships.renew` |
+
+**StudentMembership Entity** (`src/modules/memberships/entities/student-membership.entity.ts`):
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `lessonId` | `string` (UUID) | No | FK → `lessons.id` |
-| `title` | `string` | No | Assignment title |
-| `description` | `string` | Yes | Description |
-| `dueDate` | `timestamptz` | Yes | Due date |
-| `maxScore` | `int` | No | Maximum score |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `studentId` | UUID | No | FK to students |
+| `planId` | UUID | No | FK to membership_plans |
+| `status` | enum | No | - | Membership status |
+| `startDate` | timestamptz | No | - | Start date |
+| `endDate` | timestamptz | No | - | End date |
+| `autoRenew` | boolean | No | `false` | Auto-renew flag |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
 
----
-
-#### AssignmentSubmission (`assignment_submissions`)
-
-| Attribute | Type | Nullable | Description |
-|-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `assignmentId` | `string` (UUID) | No | FK → `assignments.id` |
-| `studentId` | `string` (UUID) | No | FK → `students.id` |
-| `submissionText` | `string` | Yes | Text submission |
-| `score` | `int` | Yes | Score awarded |
-| `feedback` | `string` | Yes | Instructor feedback |
-| `submittedAt` | `timestamptz` | No | — |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
-
----
-
-### 3.14 Events
-
-#### Event (`events`)
+**MembershipPlan Entity** (`src/modules/memberships/entities/membership-plan.entity.ts`):
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `title` | `string` | No | Event title |
-| `slug` | `string` | No | Unique slug |
-| `description` | `string` | Yes | Description |
-| `type` | `EventType` enum | No | Event type |
-| `status` | `EventStatus` enum | No | `DRAFT` \| `PUBLISHED` \| `COMPLETED` \| `CANCELLED` |
-| `visibility` | `EventVisibility` enum | No | Visibility |
-| `startDate` | `timestamptz` | No | Start date |
-| `endDate` | `timestamptz` | No | End date |
-| `location` | `string` | Yes | Location |
-| `isOnline` | `boolean` | No | Online flag |
-| `meetingUrl` | `string` | Yes | Meeting URL |
-| `capacity` | `int` | Yes | Capacity |
-| `createdBy` | `string` (UUID) | No | Creator |
-| `createdAt` / `updatedAt` / `deletedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `name` | varchar(150) | No | - | Plan name |
+| `code` | varchar(50) | No | unique | Plan code |
+| `price` | numeric(12,2) | No | - | Plan price |
+| `currency` | varchar(3) | No | - | Currency |
+| `durationDays` | int | No | - | Duration in days |
+| `isActive` | boolean | No | `true` | Whether plan is active |
 
----
-
-#### EventRegistration (`event_registrations`)
+**MembershipBenefit Entity:**
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `eventId` | `string` (UUID) | No | FK → `events.id` |
-| `studentId` | `string` (UUID) | Yes | FK → `students.id` |
-| `guestName` | `string` | Yes | Guest name (for non-students) |
-| `guestEmail` | `string` | Yes | Guest email |
-| `status` | `EventRegistrationStatus` enum | No | `PENDING` \| `APPROVED` \| `REJECTED` \| `CANCELLED` |
-| `registeredAt` | `timestamptz` | No | — |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `planId` | UUID | No | FK to membership_plans |
+| `title` | varchar(200) | No | - | Benefit title |
+| `description` | text | Yes | - | Benefit description |
 
 ---
 
-#### EventInvitation (`event_invitations`)
+## LMS - Learning Modules
+
+**Controller:** `src/modules/lms/controllers/learning-modules.controller.ts`  
+**Base Path:** `/courses/:courseId/learning-modules` and `/learning-modules/:id`
+
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/courses/:courseId/learning-modules` | Create a learning module | Bearer | `lms.module.create` |
+| `GET` | `/courses/:courseId/learning-modules` | List learning modules | Bearer | `lms.module.read` |
+| `GET` | `/learning-modules/:id` | Get a learning module | Bearer | `lms.module.read` |
+| `PATCH` | `/learning-modules/:id` | Update a learning module | Bearer | `lms.module.update` |
+| `PATCH` | `/courses/:courseId/learning-modules/reorder` | Reorder modules | Bearer | `lms.module.reorder` |
+| `PATCH` | `/learning-modules/:id/publish` | Publish a module | Bearer | `lms.module.publish` |
+| `PATCH` | `/learning-modules/:id/archive` | Archive a module | Bearer | `lms.module.archive` |
+
+**LearningModule Entity** (`src/modules/lms/entities/learning-module.entity.ts`):
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `eventId` | `string` (UUID) | No | FK → `events.id` |
-| `email` | `string` | No | Invitee email |
-| `status` | `EventInvitationStatus` enum | No | `PENDING` \| `ACCEPTED` \| `DECLINED` |
-| `invitedAt` | `timestamptz` | No | — |
-| `respondedAt` | `timestamptz` | Yes | — |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `courseId` | UUID | No | FK to courses |
+| `title` | varchar(200) | No | - | Module title |
+| `description` | text | Yes | - | Description |
+| `displayOrder` | int | No | - | Display order |
+| `status` | enum | No | - | LearningModuleStatus |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+
+**LearningModuleStatus enum:** `DRAFT`, `PUBLISHED`, `ARCHIVED`
 
 ---
 
-#### EventSchedule (`event_schedules`)
+## LMS - Lessons
+
+**Controller:** `src/modules/lms/controllers/lessons.controller.ts`  
+**Base Path:** `/learning-modules/:moduleId/lessons` and `/lessons/:id`
+
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/learning-modules/:moduleId/lessons` | Create a lesson | Bearer | `lms.lesson.create` |
+| `GET` | `/learning-modules/:moduleId/lessons` | List lessons | Bearer | `lms.lesson.read` |
+| `GET` | `/lessons/:id` | Get a lesson | Bearer | `lms.lesson.read` |
+| `PATCH` | `/lessons/:id` | Update a lesson | Bearer | `lms.lesson.update` |
+| `PATCH` | `/learning-modules/:moduleId/lessons/reorder` | Reorder lessons | Bearer | `lms.lesson.reorder` |
+| `PATCH` | `/lessons/:id/publish` | Publish a lesson | Bearer | `lms.lesson.publish` |
+| `PATCH` | `/lessons/:id/archive` | Archive a lesson | Bearer | `lms.lesson.archive` |
+
+**Lesson Entity** (`src/modules/lms/entities/lesson.entity.ts`):
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `eventId` | `string` (UUID) | No | FK → `events.id` |
-| `title` | `string` | No | Schedule item title |
-| `startTime` | `timestamptz` | No | Start time |
-| `endTime` | `timestamptz` | No | End time |
-| `location` | `string` | Yes | Location |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `moduleId` | UUID | No | FK to learning_modules |
+| `title` | varchar(200) | No | - | Lesson title |
+| `description` | text | Yes | - | Description |
+| `content` | text | Yes | - | Lesson content |
+| `lessonType` | enum | No | - | LessonType |
+| `displayOrder` | int | No | - | Display order |
+| `durationMinutes` | int | Yes | - | Duration in minutes |
+| `status` | enum | No | - | LessonStatus |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+
+**LessonType enum:** `TEXT`, `VIDEO`, `QUIZ`, `ASSIGNMENT`, `LIVE`
+
+**LessonStatus enum:** `DRAFT`, `PUBLISHED`, `ARCHIVED`
 
 ---
 
-#### EventCategory (`event_categories`)
+## LMS - Learning Materials
+
+**Controller:** `src/modules/lms/controllers/learning-materials.controller.ts`  
+**Base Path:** `/lessons/:lessonId/materials` and `/learning-materials/:id`
+
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/lessons/:lessonId/materials/upload` | Upload a file material | Bearer | `lms.material.create` |
+| `POST` | `/lessons/:lessonId/materials/link` | Create a link material | Bearer | `lms.material.create` |
+| `GET` | `/lessons/:lessonId/materials` | List materials for a lesson | Bearer | `lms.material.read` |
+| `PATCH` | `/learning-materials/:id` | Update a material | Bearer | `lms.material.update` |
+| `GET` | `/learning-materials/:id/download` | Get download URL | Bearer | `lms.material.download` |
+
+**LearningMaterial Entity** (`src/modules/lms/entities/learning-material.entity.ts`):
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `name` | `string` | No | Category name |
-| `code` | `string` | No | Unique code |
-| `description` | `string` | Yes | Description |
-| `isActive` | `boolean` | No | Active flag |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `lessonId` | UUID | No | FK to lessons |
+| `title` | varchar(200) | No | - | Material title |
+| `description` | text | Yes | - | Description |
+| `type` | enum | No | - | LearningMaterialType |
+| `fileUrl` | text | Yes | - | File storage URL |
+| `fileName` | varchar(255) | Yes | - | Original filename |
+| `fileSize` | int | Yes | - | File size in bytes |
+| `mimeType` | varchar(100) | Yes | - | MIME type |
+| `linkUrl` | text | Yes | - | External link URL |
+| `displayOrder` | int | No | - | Display order |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+
+**LearningMaterialType enum:** `FILE`, `LINK`, `EMBED`
 
 ---
 
-#### EventAnnouncement (`event_announcements`)
+## LMS - Quizzes
+
+**Controller:** `src/modules/lms/quizzes/quizzes.controller.ts`  
+**Base Path:** `/quizzes`
+
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/quizzes` | Create a draft quiz | Bearer | `quiz.create` |
+| `GET` | `/quizzes` | List quizzes | Bearer | `quiz.read` |
+| `GET` | `/quizzes/:id` | Get a quiz | Bearer | `quiz.read` |
+| `PATCH` | `/quizzes/:id` | Update a draft quiz | Bearer | `quiz.update` |
+| `POST` | `/quizzes/:id/publish` | Publish a quiz | Bearer | `quiz.publish` |
+| `POST` | `/quizzes/:id/close` | Close a published quiz | Bearer | `quiz.close` |
+| `GET` | `/quizzes/:id/question-bank` | List question bank | Bearer | `quiz.question.read` |
+| `POST` | `/quizzes/:id/question-bank` | Create a question | Bearer | `quiz.question.create` |
+| `PATCH` | `/quizzes/:id/question-bank/:questionId` | Update a question | Bearer | `quiz.question.update` |
+| `DELETE` | `/quizzes/:id/question-bank/:questionId` | Delete a question | Bearer | `quiz.question.delete` |
+| `GET` | `/quizzes/:id/questions` | List mapped questions | Bearer | `quiz.question.read` |
+| `POST` | `/quizzes/:id/questions` | Add questions to quiz | Bearer | `quiz.question.create` |
+| `DELETE` | `/quizzes/:id/questions/:questionId` | Remove question from quiz | Bearer | `quiz.question.delete` |
+| `GET` | `/quizzes/:id/availability` | Check quiz availability | Bearer | `quiz.attempt.start` |
+| `POST` | `/quizzes/:id/attempts` | Start/resume an attempt | Bearer | `quiz.attempt.start` |
+| `PUT` | `/attempts/:attemptId/answers` | Save an answer | Bearer | `quiz.attempt.submit` |
+| `POST` | `/attempts/:attemptId/submit` | Submit an attempt | Bearer | `quiz.attempt.submit` |
+| `POST` | `/attempts/:attemptId/grade-objective` | Grade objective answers | Bearer | `quiz.result.grade` |
+| `POST` | `/answers/:answerId/grade` | Grade an essay answer | Bearer | `quiz.result.grade` |
+| `POST` | `/attempts/:attemptId/publish-result` | Publish attempt result | Bearer | `quiz.result.publish` |
+| `POST` | `/:quizId/publish-all-results` | Publish all results | Bearer | `quiz.result.publish` |
+| `GET` | `/attempts/:attemptId/my-result` | View own result | Bearer | `quiz.result.read` |
+| `GET` | `/attempts/:attemptId/review` | Review own attempt | Bearer | `quiz.result.read` |
+| `GET` | `/:quizId/attempts` | List attempts for a quiz | Bearer | `quiz.attempt.read` |
+
+**Quiz Entity** (`src/modules/lms/entities/quiz.entity.ts`):
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `eventId` | `string` (UUID) | No | FK → `events.id` |
-| `title` | `string` | No | Announcement title |
-| `content` | `string` | No | Content |
-| `audience` | `EventAnnouncementAudience` enum | No | Audience |
-| `status` | `EventAnnouncementStatus` enum | No | `DRAFT` \| `PUBLISHED` \| `ARCHIVED` |
-| `publishedAt` | `timestamptz` | Yes | — |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `lessonId` | UUID | No | FK to lessons |
+| `title` | varchar(200) | No | - | Quiz title |
+| `description` | text | Yes | - | Description |
+| `timeLimitMinutes` | int | Yes | - | Time limit |
+| `passingScore` | numeric(5,2) | No | - | Passing score |
+| `maxAttempts` | int | No | `1` | Maximum attempts |
+| `status` | enum | No | - | QuizStatus |
+| `shuffleQuestions` | boolean | No | `false` | Shuffle questions |
+| `showAnswersAfterSubmit` | boolean | No | `false` | Show answers after submit |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
 
----
+**QuizStatus enum:** `DRAFT`, `PUBLISHED`, `CLOSED`, `ARCHIVED`
 
-### 3.15 Attendance
-
-#### AttendanceSession (`attendance_sessions`)
-
-| Attribute | Type | Nullable | Description |
-|-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `batchId` | `string` (UUID) | No | FK → `batches.id` |
-| `title` | `string` | No | Session title |
-| `sessionDate` | `date` | No | Session date |
-| `status` | `AttendanceSessionStatus` enum | No | `DRAFT` \| `SUBMITTED` \| `LOCKED` |
-| `startTime` | `time` | No | Start time |
-| `endTime` | `time` | No | End time |
-| `createdBy` | `string` (UUID) | No | Creator |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
-
----
-
-#### AttendanceRecord (`attendance_records`)
+**QuizQuestion Entity:**
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `sessionId` | `string` (UUID) | No | FK → `attendance_sessions.id` |
-| `studentId` | `string` (UUID) | No | FK → `students.id` |
-| `status` | `AttendanceStatus` enum | No | `PRESENT` \| `ABSENT` \| `LATE` \| `EXCUSED` |
-| `markedBy` | `string` (UUID) | Yes | Marker |
-| `markedAt` | `timestamptz` | No | — |
-| `remarks` | `string` | Yes | Remarks |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `quizId` | UUID | No | FK to quizzes |
+| `questionText` | text | No | - | Question text |
+| `questionType` | enum | No | - | QuizQuestionType |
+| `points` | numeric(5,2) | No | - | Points |
+| `displayOrder` | int | No | - | Display order |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
 
----
+**QuizQuestionType enum:** `MULTIPLE_CHOICE`, `TRUE_FALSE`, `SHORT_ANSWER`, `ESSAY`
 
-#### AttendanceExcuse (`attendance_excuses`)
-
-| Attribute | Type | Nullable | Description |
-|-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `studentId` | `string` (UUID) | No | FK → `students.id` |
-| `sessionId` | `string` (UUID) | No | FK → `attendance_sessions.id` |
-| `reason` | `string` | No | Excuse reason |
-| `status` | `ExcuseStatus` enum | No | `PENDING` \| `APPROVED` \| `REJECTED` |
-| `requestedAt` | `timestamptz` | No | — |
-| `reviewedAt` | `timestamptz` | Yes | — |
-| `reviewedBy` | `string` (UUID) | Yes | — |
-| `reviewNotes` | `string` | Yes | — |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
-
----
-
-#### AttendanceStatusHistory (`attendance_status_histories`)
-
-Audit trail for attendance record status changes.
-
----
-
-### 3.16 Notifications
-
-#### NotificationPreference (`notification_preferences`)
+**QuizAttempt Entity:**
 
 | Attribute | Type | Nullable | Description |
 |-----------|------|----------|-------------|
-| `id` | `string` (UUID) | No | Primary key |
-| `userId` | `string` (UUID) | No | FK → `users.id` |
-| `emailEnabled` | `boolean` | No | `true` |
-| `smsEnabled` | `boolean` | No | `false` |
-| `pushEnabled` | `boolean` | No | `true` |
-| `createdAt` / `updatedAt` | `timestamptz` | — | Timestamps |
+| `id` | UUID (PK) | No | auto | Primary key |
+| `quizId` | UUID | No | FK to quizzes |
+| `studentId` | UUID | No | FK to students |
+| `status` | enum | No | - | QuizAttemptStatus |
+| `startedAt` | timestamptz | No | - | Start time |
+| `submittedAt` | timestamptz | Yes | - | Submit time |
+| `score` | numeric(5,2) | Yes | - | Final score |
+| `passed` | boolean | Yes | - | Passed flag |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+
+**QuizAttemptStatus enum:** `IN_PROGRESS`, `SUBMITTED`, `GRADED`, `PUBLISHED`, `EXPIRED`
 
 ---
 
-## 4. Endpoint Catalog
+## LMS - Learning Progress
 
-All paths are relative to the base URL `http://localhost:4000/api/v1`.
+**Controller:** `src/modules/lms/controllers/learning-progress.controller.ts`  
+**Base Path:** `/lessons/:lessonId/progress` and `/lms-progress/...`
 
-### 4.1 Authentication (`/auth`)
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/lessons/:lessonId/progress/start` | Start a lesson | Bearer | `lms.progress.start` |
+| `GET` | `/lessons/:lessonId/progress` | Get lesson progress | Bearer | `lms.progress.read` |
+| `PATCH` | `/lessons/:lessonId/progress/complete` | Complete a text lesson | Bearer | `lms.progress.complete` |
+| `POST` | `/lesson-videos/:videoId/progress/heartbeat` | Update video progress | Bearer | `lms.progress.video.update` |
+| `GET` | `/lms-progress/my-progress/modules/:moduleId` | Get module progress | Bearer | `lms.progress.read` |
+| `GET` | `/lms-progress/my-progress/courses/:courseId` | Get course progress | Bearer | `lms.progress.read` |
+| `GET` | `/lms-progress/my-progress` | Get progress overview | Bearer | `lms.progress.read` |
+| `GET` | `/lms-progress/students/:studentId` | Get student progress report | Bearer | `lms.progress.report` |
 
-| Method | Path | Description | Auth | Rate Limit |
-|--------|------|-------------|------|------------|
-| `POST` | `/auth/register` | Register a new account | Public | — |
-| `POST` | `/auth/verify-email` | Verify email with OTP code | Public | — |
-| `POST` | `/auth/resend-verification` | Request new verification code | Public | — |
-| `POST` | `/auth/forgot-password` | Request password reset OTP | Public | — |
-| `POST` | `/auth/reset-password` | Reset password with OTP | Public | — |
-| `POST` | `/auth/login` | Login with email + password | Public | — |
-| `POST` | `/auth/change-password` | Change password (authenticated) | Bearer JWT | — |
-| `POST` | `/auth/refresh` | Refresh access token | Public | — |
-| `POST` | `/auth/logout` | Revoke refresh token | Public | — |
-| `GET` | `/auth/me` | Get current user profile | Bearer JWT | — |
-| `GET` | `/auth/google` | Start Google OAuth | Public | — |
-| `GET` | `/auth/google/callback` | Google OAuth callback | Public | — |
-| `GET` | `/auth/microsoft` | Start Microsoft OAuth | Public | — |
-| `GET` | `/auth/microsoft/callback` | Microsoft OAuth callback | Public | — |
+**LessonProgress Entity** (`src/modules/lms/entities/lesson-progress.entity.ts`):
 
-> **Microsoft OAuth paths:** `/auth/microsoft` and `/auth/microsoft/callback`
-> are mounted at the server root (`http://localhost:4000/auth/microsoft...`),
-> without the `/api/v1` prefix, so the callback matches `MICROSOFT_CALLBACK_URL`
-> as registered in Entra ID. Both redirect to `${FRONTEND_URL}/auth/callback`
-> with `token`, `expiresIn`, `refreshToken`, `refreshExpiresIn`, or `error`.
+| Attribute | Type | Nullable | Description |
+|-----------|------|----------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `lessonId` | UUID | No | FK to lessons |
+| `studentId` | UUID | No | FK to students |
+| `status` | enum | No | - | LessonProgressStatus |
+| `startedAt` | timestamptz | No | - | Start time |
+| `completedAt` | timestamptz | Yes | - | Completion time |
+| `timeSpentSeconds` | int | No | `0` | Time spent |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
 
-**Request: Register**
-```json
-POST /auth/register
-{
-  "firstName": "John",
-  "lastName": "Doe",
-  "email": "john.doe@example.com",
-  "password": "securePassword123",
-  "phone": "+85512345678"
-}
-```
-
-**Response: Login / Verify Email**
-```json
-{
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "expiresIn": 3600,
-  "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "refreshExpiresIn": 604800,
-  "user": {
-    "id": "uuid",
-    "email": "john.doe@example.com",
-    "firstName": "John",
-    "lastName": "Doe",
-    "isEmailVerified": true,
-    "mustChangePassword": false
-  }
-}
-```
+**LessonProgressStatus enum:** `STARTED`, `IN_PROGRESS`, `COMPLETED`, `SKIPPED`
 
 ---
 
-### 4.2 Users (`/users`)
+## LMS - Assignments
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/users` | Create user (Super Admin) | Bearer JWT | — |
-| `GET` | `/users` | List all users | Bearer JWT | — |
-| `GET` | `/users/:id` | Get user by ID | Bearer JWT | — |
-| `PATCH` | `/users/:id` | Update user | Bearer JWT | — |
-| `DELETE` | `/users/:id` | Soft-delete user | Bearer JWT | — |
+**Controller:** `src/modules/lms/assignments/assignments.controller.ts`  
+**Base Path:** `/assignments`
 
----
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/assignments` | Create an assignment | Bearer | None |
+| `GET` | `/assignments` | List assignments | Bearer | None |
+| `GET` | `/assignments/:id` | Get an assignment | Bearer | None |
+| `PATCH` | `/assignments/:id` | Update an assignment | Bearer | None |
+| `POST` | `/assignments/:id/submit` | Submit an assignment | Bearer | None |
+| `PATCH` | `/assignments/:id/grade` | Grade an assignment | Bearer | None |
 
-### 4.3 Roles (`/roles`)
+**Assignment Entity** (`src/modules/lms/entities/assignment.entity.ts`):
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `GET` | `/roles` | List all roles | Bearer JWT | — |
-| `GET` | `/roles/:id` | Get role by ID | Bearer JWT | — |
-| `POST` | `/roles` | Create role | Bearer JWT | — |
-| `PATCH` | `/roles/:id` | Update role | Bearer JWT | — |
-| `DELETE` | `/roles/:id` | Deactivate role | Bearer JWT | — |
-| `POST` | `/users/:userId/roles` | Assign role to user | Bearer JWT | — |
-| `GET` | `/users/:userId/roles` | Get user roles | Bearer JWT | — |
-| `DELETE` | `/users/:userId/roles/:roleId` | Remove role from user | Bearer JWT | — |
+| Attribute | Type | Nullable | Description |
+|-----------|------|----------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `lessonId` | UUID | No | FK to lessons |
+| `title` | varchar(200) | No | - | Assignment title |
+| `description` | text | Yes | - | Description |
+| `instructions` | text | Yes | - | Instructions |
+| `dueAt` | timestamptz | Yes | - | Due date |
+| `maxScore` | numeric(5,2) | No | - | Maximum score |
+| `status` | enum | No | - | AssignmentStatus |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
 
----
-
-### 4.4 Permissions (`/permissions`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `GET` | `/permissions` | List all permissions | Bearer JWT | `permissions.read` |
-| `GET` | `/permissions/modules` | List permission modules | Bearer JWT | `permissions.read` |
-| `GET` | `/permissions/roles/:roleId` | Get role permissions | Bearer JWT | `permissions.read` |
-| `POST` | `/permissions/roles/:roleId` | Assign permissions to role | Bearer JWT | `permissions.assign` |
-| `DELETE` | `/permissions/roles/:roleId/:permissionId` | Remove permission from role | Bearer JWT | `permissions.assign` |
+**AssignmentStatus enum:** `DRAFT`, `PUBLISHED`, `CLOSED`, `ARCHIVED`
 
 ---
 
-### 4.5 Audit Logs (`/audit-logs`)
+## LMS - Lesson Videos
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `GET` | `/audit-logs` | List audit logs with filters | Bearer JWT | `audit_logs.read` |
-| `GET` | `/audit-logs/:id` | Get audit log by ID | Bearer JWT | `audit_logs.read` |
+**Controller:** `src/modules/lms/controllers/lesson-videos.controller.ts`  
+**Base Path:** `/lesson-videos`
 
-**Query parameters:** `page`, `limit`, `actorUserId`, `action`, `entityType`, `entityId`, `startDate`, `endDate`
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/lesson-videos` | Upload a lesson video | Bearer | None |
+| `GET` | `/lesson-videos` | List lesson videos | Bearer | None |
+| `GET` | `/lesson-videos/:id` | Get a video | Bearer | None |
+| `PATCH` | `/lesson-videos/:id` | Update a video | Bearer | None |
 
----
+**LessonVideo Entity** (`src/modules/lms/entities/lesson-video.entity.ts`):
 
-### 4.6 Students (`/students`)
+| Attribute | Type | Nullable | Description |
+|-----------|------|----------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `lessonId` | UUID | No | FK to lessons |
+| `videoUrl` | text | No | - | Video URL |
+| `thumbnailUrl` | text | Yes | - | Thumbnail URL |
+| `durationSeconds` | int | Yes | - | Duration in seconds |
+| `fileSize` | bigint | Yes | - | File size in bytes |
+| `processingStatus` | enum | No | - | VideoProcessingStatus |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/students` | Create student | Bearer JWT | `students.create` |
-| `GET` | `/students` | List students | Bearer JWT | `students.read` |
-| `GET` | `/students/:id` | Get student by ID | Bearer JWT | `students.read` |
-| `PATCH` | `/students/:id` | Update student | Bearer JWT | `students.update` |
-| `PATCH` | `/students/:id/deactivate` | Deactivate student | Bearer JWT | `students.update` |
-| `DELETE` | `/students/:id` | Soft-delete student | Bearer JWT | `students.delete` |
-| `PATCH` | `/students/:id/restore` | Restore soft-deleted student | Bearer JWT | `students.update` |
-
-**Query parameters (list):** `page`, `limit`, `search`, `status`, `registrationSource`, `isGuest`
-
----
-
-### 4.7 Trainers (`/trainers`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/trainers` | Create trainer | Bearer JWT | `trainers.create` |
-| `GET` | `/trainers` | List trainers | Bearer JWT | `trainers.read` |
-| `GET` | `/trainers/me` | Get current trainer profile | Bearer JWT | `trainers.read` |
-| `GET` | `/trainers/:id` | Get trainer by ID | Bearer JWT | `trainers.read` |
-| `PATCH` | `/trainers/me` | Update current trainer profile | Bearer JWT | `trainers.update` |
-| `PATCH` | `/trainers/:id` | Update trainer | Bearer JWT | `trainers.update` |
-| `PATCH` | `/trainers/:id/deactivate` | Deactivate trainer | Bearer JWT | `trainers.update` |
-| `DELETE` | `/trainers/:id` | Soft-delete trainer | Bearer JWT | `trainers.delete` |
-| `PATCH` | `/trainers/:id/restore` | Restore soft-deleted trainer | Bearer JWT | `trainers.update` |
+**VideoProcessingStatus enum:** `PENDING`, `PROCESSING`, `READY`, `FAILED`
 
 ---
 
-### 4.8 Courses (`/courses`)
+## Certificates
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/courses` | Create course | Bearer JWT | `courses.create` |
-| `GET` | `/courses` | List courses | Bearer JWT | `courses.read` |
-| `GET` | `/courses/:id` | Get course by ID | Bearer JWT | `courses.read` |
-| `PATCH` | `/courses/:id` | Update course | Bearer JWT | `courses.update` |
-| `PATCH` | `/courses/:id/publish` | Publish course | Bearer JWT | `courses.publish` |
-| `PATCH` | `/courses/:id/archive` | Archive course | Bearer JWT | `courses.archive` |
-| `DELETE` | `/courses/:id` | Soft-delete course | Bearer JWT | `courses.delete` |
+**Controller:** `src/modules/certificates/controllers/certificate-issuance-requests.controller.ts`  
+**Base Path:** `/certificates/issuance-requests`
 
-**Query parameters (list):** `page`, `limit`, `search`, `categoryId`, `level`, `status`, `learningMode`
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/certificates/issuance-requests` | Submit issuance request | Bearer | `certificates.requests.create` |
+| `GET` | `/certificates/issuance-requests` | List requests | Bearer | `certificates.requests.read` |
+| `GET` | `/certificates/issuance-requests/:id` | Get request details | Bearer | `certificates.requests.read` |
+| `PATCH` | `/certificates/issuance-requests/:id/approve` | Approve request | Bearer | `certificates.requests.approve` |
+| `PATCH` | `/certificates/issuance-requests/:id/reject` | Reject request | Bearer | `certificates.requests.reject` |
+| `PATCH` | `/certificates/issuance-requests/:id/issue` | Issue certificate | Bearer | `certificates.issue` |
 
----
+**StudentCertificate Entity** (`src/modules/certificates/entities/student-certificate.entity.ts`):
 
-### 4.9 Course Categories (`/course-categories`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/course-categories` | Create category | Bearer JWT | `course_categories.create` |
-| `GET` | `/course-categories` | List categories | Bearer JWT | `course_categories.read` |
-| `GET` | `/course-categories/:id` | Get category by ID | Bearer JWT | `course_categories.read` |
-| `PATCH` | `/course-categories/:id` | Update category | Bearer JWT | `course_categories.update` |
-
----
-
-### 4.10 Batches (`/batches`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/batches` | Create batch | Bearer JWT | `batches.create` |
-| `GET` | `/batches` | List batches | Bearer JWT | `batches.read` |
-| `GET` | `/batches/:id` | Get batch by ID | Bearer JWT | `batches.read` |
-| `PATCH` | `/batches/:id` | Update batch | Bearer JWT | `batches.update` |
-| `PATCH` | `/batches/:id/status` | Change batch status | Bearer JWT | `batches.change_status` |
-| `DELETE` | `/batches/:id` | Soft-delete batch | Bearer JWT | `batches.delete` |
+| Attribute | Type | Nullable | Description |
+|-----------|------|----------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `studentId` | UUID | No | FK to students |
+| `courseId` | UUID | No | FK to courses |
+| `certificateNumber` | varchar(50) | No | unique | Certificate number |
+| `issuedAt` | timestamptz | No | - | Issue date |
+| `pdfUrl` | text | Yes | - | PDF URL |
+| `verificationCode` | varchar(100) | No | unique | Verification code |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
 
 ---
 
-### 4.11 Batch Schedules (`/batches/:id/schedules`)
+## Settings
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/batches/:id/schedules` | Add weekly session | Bearer JWT | `batches.manage_schedules` |
-| `GET` | `/batches/:id/schedules` | List sessions | Bearer JWT | `batches.read` |
-| `PATCH` | `/batches/:id/schedules/:scheduleId` | Update session | Bearer JWT | `batches.manage_schedules` |
-| `DELETE` | `/batches/:id/schedules/:scheduleId` | Remove session | Bearer JWT | `batches.manage_schedules` |
+**Controller:** `src/modules/settings/settings.controller.ts`  
+**Base Path:** `/settings`
 
----
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/settings` | Create a system setting | Bearer | `settings.create` |
+| `GET` | `/settings` | List settings (paginated, filtered) | Bearer | `settings.read` |
+| `GET` | `/settings/public` | Get public settings | Bearer | `settings.read` |
+| `GET` | `/settings/category/:category` | Get settings by category | Bearer | `settings.read` |
+| `GET` | `/settings/:id` | Get a setting by ID | Bearer | `settings.read` |
+| `GET` | `/settings/:id/history` | Get setting change history | Bearer | `settings.history.read` |
+| `PATCH` | `/settings/:id` | Update a setting | Bearer | `settings.update` |
+| `PATCH` | `/settings/category/:category` | Update category settings | Bearer | `settings.update` |
+| `DELETE` | `/settings/:id` | Deactivate a setting | Bearer | `settings.delete` |
 
-### 4.12 Batch Trainers (`/batches/:id/trainers`)
+**SystemSetting Entity** (`src/modules/settings/entities/system-setting.entity.ts`):
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/batches/:id/trainers` | Assign trainer | Bearer JWT | `batches.assign_trainers` |
-| `GET` | `/batches/:id/trainers` | List trainers | Bearer JWT | `batches.read` |
-| `DELETE` | `/batches/:id/trainers/:trainerId` | Remove trainer | Bearer JWT | `batches.assign_trainers` |
+| Attribute | Type | Nullable | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `category` | varchar(50) | No | - | Setting category |
+| `settingKey` | varchar(150) | No | unique | Setting key |
+| `settingValue` | jsonb | Yes | - | Setting value |
+| `valueType` | varchar(20) | No | - | STRING/NUMBER/BOOLEAN/OBJECT/ARRAY |
+| `description` | text | Yes | - | Description |
+| `isPublic` | boolean | No | `false` | Public access flag |
+| `isActive` | boolean | No | `true` | Active flag |
+| `createdBy` | UUID | Yes | - | Creator user ID |
+| `updatedBy` | UUID | Yes | - | Updater user ID |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
+| `deletedAt` | timestamptz | Yes | - | Soft delete timestamp |
 
----
+**SettingCategory enum:** `GENERAL`, `ACADEMIC`, `SYSTEM`, `SECURITY`, `NOTIFICATION`, `EMAIL`, `PAYMENT`, `STORAGE`, `INTEGRATION`, `MAINTENANCE`, `FEATURE`, `BACKUP`
 
-### 4.13 Enrollments (`/enrollments`)
+**SettingValueType enum:** `STRING`, `NUMBER`, `BOOLEAN`, `OBJECT`, `ARRAY`
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/enrollments` | Create enrollment | Bearer JWT | `enrollments.create` |
-| `GET` | `/enrollments` | List enrollments | Bearer JWT | `enrollments.read` |
-| `GET` | `/enrollments/:id` | Get enrollment by ID | Bearer JWT | `enrollments.read` |
-| `PATCH` | `/enrollments/:id` | Update enrollment notes | Bearer JWT | `enrollments.update` |
-| `PATCH` | `/enrollments/:id/status` | Change enrollment status | Bearer JWT | `enrollments.change_status` |
-| `DELETE` | `/enrollments/:id` | Soft-delete cancelled enrollment | Bearer JWT | `enrollments.delete` |
+**SystemSettingHistory Entity:**
 
-**Request: Create Enrollment**
-```json
-POST /enrollments
-{
-  "studentId": "uuid",
-  "batchId": "uuid",
-  "promoCode": "SUMMER20",
-  "notes": "Student enrolled via admin"
-}
-```
+| Attribute | Type | Nullable | Description |
+|-----------|------|----------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `settingId` | UUID | No | FK to system_settings |
+| `previousValue` | jsonb | Yes | - | Previous value |
+| `newValue` | jsonb | Yes | - | New value |
+| `changedBy` | UUID | Yes | - | User who made the change |
+| `changedAt` | timestamptz | No | auto | Change timestamp |
+| `actionType` | enum | No | - | SettingActionType |
 
----
-
-### 4.14 Public Enrollments (`/public/enrollments`)
-
-| Method | Path | Description | Auth | Rate Limit |
-|--------|------|-------------|------|------------|
-| `POST` | `/public/enrollments` | Guest enrollment (no account) | Public | 5 / 300s |
-| `GET` | `/public/enrollments/:reference` | Check status by public reference | Public | 10 / 60s |
-
----
-
-### 4.15 Payments (`/payments`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/payments` | Record payment | Bearer JWT | `payments.create` |
-| `GET` | `/payments` | List payments | Bearer JWT | `payments.read` |
-| `GET` | `/payments/balance/:enrollmentId` | Get enrollment balance | Bearer JWT | `payments.read` |
-| `GET` | `/payments/:id` | Get payment by ID | Bearer JWT | `payments.read` |
-| `PATCH` | `/payments/:id/verify` | Verify payment | Bearer JWT | `payments.verify` |
-| `PATCH` | `/payments/:id/reject` | Reject payment | Bearer JWT | `payments.verify` |
-
-**Request: Create Payment**
-```json
-POST /payments
-{
-  "enrollmentId": "uuid",
-  "amount": "150.00",
-  "currency": "USD",
-  "method": "cash",
-  "provider": "manual",
-  "transactionReference": "TXN-12345",
-  "proofUrl": "https://example.com/proof.jpg",
-  "notes": "Cash payment at office",
-  "idempotencyKey": "unique-key-123"
-}
-```
+**SettingActionType enum:** `CREATE`, `UPDATE`, `DELETE`, `ACTIVATE`, `DEACTIVATE`
 
 ---
 
-### 4.16 PayWay (`/payments/payway`)
+## Public Endpoints
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/payments/payway/initiate` | Start ABA PayWay checkout | Bearer JWT | `payments.create` |
-| `POST` | `/payments/payway/callback` | PayWay server callback | Public (HMAC verified) | — |
-| `GET` | `/payments/payway/:id/status` | Get payment status | Bearer JWT | `payments.read` |
-| `POST` | `/payments/payway/:id/verify` | Verify with PayWay | Bearer JWT | `payments.verify` |
+**Controller:** `src/modules/public/public.controller.ts`  
+**Base Path:** `/public` (no authentication required)
 
-**Request: Initiate PayWay**
-```json
-POST /payments/payway/initiate
-{
-  "enrollmentId": "uuid",
-  "amount": "150.00"
-}
-```
-
----
-
-### 4.17 Webhooks (`/webhooks`)
-
-| Method | Path | Description | Auth |
-|--------|------|-------------|------|
-| `POST` | `/webhooks/:provider` | Provider webhook (Bakong, etc.) | Public (HMAC verified) |
-
-**Headers:** `x-webhook-signature` (or `x-signature`, `x-payway-signature`, `signature`)
+| Method | Endpoint | Description | Auth | Rate Limit |
+|--------|----------|-------------|------|------------|
+| `GET` | `/public/courses` | List public courses | Public | 60/min |
+| `GET` | `/public/courses/:slug` | Get course by slug | Public | 60/min |
+| `GET` | `/public/courses/:slug/batches` | Get course batches | Public | 60/min |
+| `POST` | `/public/enrollments/guest` | Submit guest enrollment | Public | 5/300s |
+| `POST` | `/public/guest-enrollments/verify/request` | Request verification code | Public | 5/300s |
+| `POST` | `/public/guest-enrollments/verify/confirm` | Confirm guest verification | Public | 10/300s |
+| `GET` | `/public/guest-enrollments/me` | Get guest registration | Guest Guard | 30/min |
+| `POST` | `/public/guest-enrollments/payment` | Initiate guest payment | Guest Guard | 5/300s |
+| `GET` | `/public/guest-enrollments/payment/status` | Get payment status | Guest Guard | 30/min |
 
 ---
 
-### 4.18 Refunds (`/payments/:paymentId/refunds`)
+## Attendance
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/payments/:paymentId/refunds` | Create refund request | Bearer JWT | `refunds.create` |
-| `PATCH` | `/payments/refunds/:refundId/approve` | Approve refund | Bearer JWT | `refunds.approve` |
-| `PATCH` | `/payments/refunds/:refundId/reject` | Reject refund | Bearer JWT | `refunds.approve` |
-| `PATCH` | `/payments/refunds/:refundId/process` | Mark processing | Bearer JWT | `refunds.process` |
-| `PATCH` | `/payments/refunds/:refundId/complete` | Complete refund | Bearer JWT | `refunds.process` |
+**Controller:** `src/modules/attendance/attendance.controller.ts`  
+**Base Path:** `/attendance`
 
-**Request: Create Refund**
-```json
-POST /payments/:paymentId/refunds
-{
-  "amount": "50.00",
-  "reason": "Student withdrew from course"
-}
-```
-
----
-
-### 4.19 Invoices (`/invoices`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/invoices` | Create invoice | Bearer JWT | `invoices.create` |
-| `GET` | `/invoices` | List invoices | Bearer JWT | `invoices.read` |
-| `GET` | `/invoices/:id/pdf` | Download invoice PDF | Bearer JWT | `invoices.read` |
-| `GET` | `/invoices/:id` | Get invoice by ID | Bearer JWT | `invoices.read` |
-| `POST` | `/invoices/:id/void` | Void invoice | Bearer JWT | `invoices.void` |
-
----
-
-### 4.20 Receipts (`/receipts`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `GET` | `/receipts/payment/:paymentId` | Get receipt by payment | Bearer JWT | `receipts.read` |
-| `GET` | `/receipts/:id/pdf` | Download receipt PDF | Bearer JWT | `receipts.read` |
-| `GET` | `/receipts/:id` | Get receipt by ID | Bearer JWT | `receipts.read` |
+| Method | Endpoint | Description | Auth | Permissions |
+|--------|----------|-------------|------|-------------|
+| `POST` | `/attendance/sessions` | Create attendance session | Bearer | `attendance.create` |
+| `GET` | `/attendance/sessions` | List sessions | Bearer | `attendance.read` |
+| `GET` | `/attendance/sessions/:id` | Get session | Bearer | `attendance.read` |
+| `GET` | `/attendance/sessions/:id/review` | Review before submission | Bearer | `attendance.read` |
+| `GET` | `/attendance/sessions/:id/records` | Get attendance records | Bearer | `attendance.read` |
+| `POST` | `/attendance/sessions/:id/mark` | Mark attendance | Bearer | `attendance.update` |
+| `POST` | `/attendance/sessions/:id/mark-all-present` | Mark all present | Bearer | `attendance.update` |
+| `PATCH` | `/attendance/sessions/:id/mark-all-present` | Mark all present (with remarks) | Bearer | `attendance.update` |
+| `PATCH` | `/attendance/sessions/:id/records/:recordId` | Update a record | Bearer | `attendance.update` |
+| `PATCH` | `/attendance/sessions/:id/submit` | Submit session | Bearer | `attendance.submit` |
+| `POST` | `/attendance/sessions/:id/lock` | Lock session | Bearer | `attendance.update` |
+| `PATCH` | `/attendance/sessions/:id` | Update session | Bearer | `attendance.update` |
+| `PATCH` | `/attendance/sessions/:id/cancel` | Cancel session | Bearer | `attendance.update` |
+| `PATCH` | `/attendance/records/:id/correct` | Correct a record | Bearer | `attendance.correct` |
+| `POST` | `/attendance/excuses` | Request an excuse | Bearer | `attendance.excuse.request` |
+| `PATCH` | `/attendance/excuses/:id/approve` | Approve/reject excuse | Bearer | `attendance.excuse.approve` |
+| `GET` | `/attendance/excuses/my` | Get my excuses | Bearer | `attendance.excuses.view_own` |
+| `GET` | `/attendance/admin/excuses` | List excuses (staff) | Bearer | `attendance.excuses.view` |
+| `GET` | `/attendance/admin/excuses/:id` | Get excuse (staff) | Bearer | `attendance.excuses.view` |
+| `PATCH` | `/attendance/admin/excuses/:id/reject` | Reject excuse | Bearer | `attendance.excuses.review` |
+| `GET` | `/attendance/students/me/records` | Get my attendance history | Bearer | `attendance.read` |
+| `GET` | `/attendance/reports` | Get attendance report | Bearer | `attendance.reports.read` |
+| `GET` | `/attendance/reports/overview` | Get attendance overview | Bearer | `attendance.reports.read` |
+| `GET` | `/attendance/reports/students/:studentId` | Get student report | Bearer | `attendance.reports.read` |
+| `GET` | `/attendance/reports/absences` | Get absence report | Bearer | `attendance.reports.read` |
+| `GET` | `/attendance/reports/late` | Get late report | Bearer | `attendance.reports.read` |
+| `GET` | `/attendance/reports/courses/:courseId` | Get course report | Bearer | `attendance.reports.read` |
+| `GET` | `/attendance/reports/batches/:batchId` | Get batch report | Bearer | `attendance.reports.read` |
+| `GET` | `/attendance/reports/trainers/:trainerId` | Get trainer report | Bearer | `attendance.reports.read` |
+| `GET` | `/attendance/reports/trends` | Get attendance trends | Bearer | `attendance.reports.read` |
 
 ---
 
-### 4.21 Memberships (`/memberships`)
+## Events
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/memberships/purchase` | Purchase membership (self) | Bearer JWT | `memberships.purchase` |
-| `POST` | `/memberships/admin/purchase` | Purchase membership (admin) | Bearer JWT | `memberships.purchase` |
-| `GET` | `/memberships` | List memberships | Bearer JWT | `memberships.read` |
-| `GET` | `/memberships/:id` | Get membership by ID | Bearer JWT | `memberships.read` |
-| `PATCH` | `/memberships/:id/cancel` | Cancel membership | Bearer JWT | `memberships.cancel` |
-| `POST` | `/memberships/:id/renew` | Renew membership | Bearer JWT | `memberships.renew` |
+**Module:** `src/modules/events/events.module.ts`
 
----
+The Events module includes sub-modules for:
+- Categories (`/events/categories`)
+- Event Management (`/events`)
+- Schedules (`/events/schedules`)
+- Registrations (`/events/registrations`)
+- Invitations (`/events/invitations`)
+- Announcements (`/events/announcements`)
+- Reports (`/events/reports`)
 
-### 4.22 Subscriptions (`/subscriptions`)
+**Event Entity** (`src/modules/events/entities/event.entity.ts`):
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/subscriptions/subscribe` | Subscribe (self) | Bearer JWT | `subscriptions.create` |
-| `POST` | `/subscriptions/admin/subscribe` | Subscribe (admin) | Bearer JWT | `subscriptions.create` |
-| `GET` | `/subscriptions` | List subscriptions | Bearer JWT | `subscriptions.read` |
-| `GET` | `/subscriptions/:id` | Get subscription by ID | Bearer JWT | `subscriptions.read` |
-| `GET` | `/subscriptions/:id/billing-cycles` | List billing cycles | Bearer JWT | `subscriptions.read` |
-| `PATCH` | `/subscriptions/:id/cancel` | Cancel subscription | Bearer JWT | `subscriptions.cancel` |
-| `POST` | `/subscriptions/:id/retry-payment` | Retry payment | Bearer JWT | `subscriptions.retry_payment` |
-| `PATCH` | `/subscriptions/:id/pause` | Pause subscription | Bearer JWT | `subscriptions.manage` |
-| `PATCH` | `/subscriptions/:id/resume` | Resume subscription | Bearer JWT | `subscriptions.manage` |
+| Attribute | Type | Nullable | Description |
+|-----------|------|----------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `categoryId` | UUID | No | FK to event_categories |
+| `title` | varchar(200) | No | - | Event title |
+| `description` | text | Yes | - | Description |
+| `startDate` | timestamptz | No | - | Start date |
+| `endDate` | timestamptz | No | - | End date |
+| `location` | varchar(255) | Yes | - | Location |
+| `isOnline` | boolean | No | `false` | Online event flag |
+| `meetingUrl` | text | Yes | - | Meeting URL |
+| `capacity` | int | Yes | - | Max capacity |
+| `status` | enum | No | - | Event status |
+| `createdAt` | timestamptz | No | auto | Creation timestamp |
+| `updatedAt` | timestamptz | No | auto | Last update timestamp |
 
----
+**EventRegistration Entity:**
 
-### 4.23 Promotions (`/promotions`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/promotions/preview` | Preview discount | Bearer JWT | `enrollments.create` |
-| `POST` | `/promotions` | Create promotion | Bearer JWT | `promotions.create` |
-| `GET` | `/promotions` | List promotions | Bearer JWT | `promotions.read` |
-| `GET` | `/promotions/usage-overview` | Usage statistics | Bearer JWT | `promotions.reports.read` |
-| `GET` | `/promotions/:id` | Get promotion by ID | Bearer JWT | `promotions.read` |
-| `GET` | `/promotions/:id/usage-summary` | Usage summary | Bearer JWT | `promotions.usage.read` |
-| `GET` | `/promotions/:id/usages` | Redemption history | Bearer JWT | `promotions.usage.read` |
-| `GET` | `/promotions/:id/remaining-capacity` | Remaining capacity | Bearer JWT | `promotions.usage.read` |
-| `GET` | `/promotions/:id/export` | Export CSV | Bearer JWT | `promotions.usage.export` |
-| `PATCH` | `/promotions/:id` | Update promotion | Bearer JWT | `promotions.update` |
-| `POST` | `/promotions/:id/activate` | Activate promotion | Bearer JWT | `promotions.activate` |
-| `POST` | `/promotions/:id/disable` | Disable promotion | Bearer JWT | `promotions.disable` |
-
-**Request: Preview Discount**
-```json
-POST /promotions/preview
-{
-  "batchId": "uuid",
-  "promoCode": "SUMMER20",
-  "groupParticipantCount": 5
-}
-```
+| Attribute | Type | Nullable | Description |
+|-----------|------|----------|-------------|
+| `id` | UUID (PK) | No | auto | Primary key |
+| `eventId` | UUID | No | FK to events |
+| `studentId` | UUID | No | FK to students |
+| `status` | enum | No | - | Registration status |
+| `registeredAt` | timestamptz | No | - | Registration time |
+| `attended` | boolean | No | `false` | Attendance flag |
 
 ---
 
-### 4.24 Public Course Catalog (`/public`)
+## Reports
 
-| Method | Path | Description | Auth | Rate Limit |
-|--------|------|-------------|------|------------|
-| `GET` | `/public/courses` | List public courses | Public (JWT optional) | 60 / 60s |
-| `GET` | `/public/courses/:slug` | Get course by slug | Public (JWT optional) | 60 / 60s |
-| `GET` | `/public/courses/:slug/batches` | Get course batches | Public (JWT optional) | 60 / 60s |
+**Module:** `src/modules/reports/reports.module.ts`
 
----
+The Reports module is read-only and provides:
 
-### 4.25 Guest Verification (`/public/guest-enrollments`)
+| Report Controller | Base Path | Description |
+|-------------------|-----------|-------------|
+| `students-report.controller.ts` | `/reports/students` | Student reports |
+| `enrollments-report.controller.ts` | `/reports/enrollments` | Enrollment reports |
+| `revenue-report.controller.ts` | `/reports/revenue` | Revenue reports |
+| `courses-report.controller.ts` | `/reports/courses` | Course reports |
+| `memberships-report.controller.ts` | `/reports/memberships` | Membership reports |
+| `lms-report.controller.ts` | `/reports/lms` | LMS reports |
+| `events-report.controller.ts` | `/reports/events` | Event reports |
+| `staff-trainers-report.controller.ts` | `/reports/staff-trainers` | Staff/trainer reports |
+| `business-performance.controller.ts` | `/reports/business-performance` | Business performance |
+| `exports.controller.ts` | `/reports/exports` | Report exports (CSV/Excel/PDF) |
 
-| Method | Path | Description | Auth | Rate Limit |
-|--------|------|-------------|------|------------|
-| `POST` | `/public/guest-enrollments/verify/request` | Request verification code | Public | 5 / 300s |
-| `POST` | `/public/guest-enrollments/verify/confirm` | Confirm verification | Public | 10 / 300s |
-| `GET` | `/public/guest-enrollments/me` | Get guest registration | Guest token | 30 / 60s |
-| `POST` | `/public/guest-enrollments/payment` | Initiate guest payment | Guest token | 5 / 300s |
-| `GET` | `/public/guest-enrollments/payment/status` | Get payment status | Guest token | 30 / 60s |
-
----
-
-### 4.26 Certificates
-
-#### Certificate Templates (`/certificates/templates`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/certificates/templates` | Create template | Bearer JWT | `certificates.create` |
-| `GET` | `/certificates/templates` | List templates | Bearer JWT | `certificates.templates.read` |
-| `GET` | `/certificates/templates/:id` | Get template | Bearer JWT | `certificates.templates.read` |
-| `PATCH` | `/certificates/templates/:id` | Update template | Bearer JWT | `certificates.update` |
-| `PATCH` | `/certificates/templates/:id/deactivate` | Deactivate template | Bearer JWT | `certificates.delete` |
-
-#### Certificate Issuance Requests (`/certificates/issuance-requests`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/certificates/issuance-requests` | Submit request | Bearer JWT | `certificates.requests.create` |
-| `GET` | `/certificates/issuance-requests` | List requests | Bearer JWT | `certificates.requests.read` |
-| `GET` | `/certificates/issuance-requests/:id` | Get request | Bearer JWT | `certificates.requests.read` |
-| `PATCH` | `/certificates/issuance-requests/:id/approve` | Approve request | Bearer JWT | `certificates.requests.approve` |
-| `PATCH` | `/certificates/issuance-requests/:id/reject` | Reject request | Bearer JWT | `certificates.requests.reject` |
-| `PATCH` | `/certificates/issuance-requests/:id/issue` | Issue certificate | Bearer JWT | `certificates.issue` |
-
-#### Student Certificates (`/certificates/my-certificates`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `GET` | `/certificates/my-certificates` | List my certificates | Bearer JWT | `certificates.read.own` |
-| `GET` | `/certificates/my-certificates/:id` | Get certificate detail | Bearer JWT | `certificates.read.own` |
-| `GET` | `/certificates/my-certificates/:id/download` | Download PDF | Bearer JWT | `certificates.download.own` |
-
-#### Public Certificate Verification (`/public/certificates`)
-
-| Method | Path | Description | Auth |
-|--------|------|-------------|------|
-| `GET` | `/public/certificates/verify/:verificationCode` | Verify certificate | Public |
+All report endpoints require Bearer auth and appropriate `reports.read` permissions.
 
 ---
 
-### 4.27 LMS
+## Webhooks
 
-#### Learning Modules (`/courses/:courseId/learning-modules`)
+**Controller:** `src/modules/payments/webhooks/payment-webhook.controller.ts`  
+**Base Path:** `/webhooks` (no authentication - signature verified)
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/courses/:courseId/learning-modules` | Create module | Bearer JWT | `lms.module.create` |
-| `GET` | `/courses/:courseId/learning-modules` | List modules | Bearer JWT | `lms.module.read` |
-| `GET` | `/learning-modules/:id` | Get module | Bearer JWT | `lms.module.read` |
-| `PATCH` | `/learning-modules/:id` | Update module | Bearer JWT | `lms.module.update` |
-| `PATCH` | `/courses/:courseId/learning-modules/reorder` | Reorder modules | Bearer JWT | `lms.module.reorder` |
-| `PATCH` | `/learning-modules/:id/publish` | Publish module | Bearer JWT | `lms.module.publish` |
-| `PATCH` | `/learning-modules/:id/archive` | Archive module | Bearer JWT | `lms.module.archive` |
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| `POST` | `/webhooks/:provider` | Receive payment provider webhook | Signature verified |
 
-#### Lessons (`/learning-modules/:moduleId/lessons`)
+**PayWay Callback Controller:** `src/modules/payments/webhooks/payway-callback.controller.ts`  
+**Base Path:** `/payments/payway/callback`
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/learning-modules/:moduleId/lessons` | Create lesson | Bearer JWT | `lms.lesson.create` |
-| `GET` | `/learning-modules/:moduleId/lessons` | List lessons | Bearer JWT | `lms.lesson.read` |
-| `GET` | `/lessons/:id` | Get lesson | Bearer JWT | `lms.lesson.read` |
-| `PATCH` | `/lessons/:id` | Update lesson | Bearer JWT | `lms.lesson.update` |
-| `PATCH` | `/learning-modules/:moduleId/lessons/reorder` | Reorder lessons | Bearer JWT | `lms.lesson.reorder` |
-| `PATCH` | `/lessons/:id/publish` | Publish lesson | Bearer JWT | `lms.lesson.publish` |
-| `PATCH` | `/lessons/:id/archive` | Archive lesson | Bearer JWT | `lms.lesson.archive` |
-
-#### Learning Materials (`/lessons/:lessonId/materials`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/lessons/:lessonId/materials/upload` | Upload file | Bearer JWT | `lms.material.create` |
-| `POST` | `/lessons/:lessonId/materials/link` | Create link | Bearer JWT | `lms.material.create` |
-| `GET` | `/lessons/:lessonId/materials` | List materials | Bearer JWT | `lms.material.read` |
-| `PATCH` | `/learning-materials/:id` | Update material | Bearer JWT | `lms.material.update` |
-| `GET` | `/learning-materials/:id/download` | Get download URL | Bearer JWT | `lms.material.download` |
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| `POST` | `/payments/payway/callback` | Receive ABA PayWay callback | Signature verified |
 
 ---
 
-### 4.28 Events
+## Entities & Attributes Reference
 
-#### Events (`/events`)
+### Core Entities Summary
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/events` | Create event | Bearer JWT | `events.create` |
-| `GET` | `/events` | List events | Bearer JWT | `events.read` |
-| `GET` | `/events/:id` | Get event | Bearer JWT | `events.read` |
-| `PATCH` | `/events/:id` | Update event | Bearer JWT | `events.update` |
-| `PATCH` | `/events/:id/publish` | Publish event | Bearer JWT | `events.publish` |
-| `PATCH` | `/events/:id/complete` | Complete event | Bearer JWT | `events.complete` |
-| `PATCH` | `/events/:id/cancel` | Cancel event | Bearer JWT | `events.cancel` |
-| `DELETE` | `/events/:id` | Soft-delete event | Bearer JWT | `events.delete` |
+| Entity | Table | Key Attributes |
+|--------|-------|----------------|
+| `User` | `users` | id, email, passwordHash, status, isEmailVerified, googleId, microsoftId |
+| `Role` | `roles` | id, name, code, isSystem, isActive |
+| `Permission` | `permissions` | id, name, code, module |
+| `UserRole` | `user_roles` | id, userId, roleId, assignedBy, assignedAt |
+| `RolePermission` | `role_permissions` | id, roleId, permissionId, dataScope |
+| `Student` | `students` | id, studentCode, userId, firstName, lastName, status, isGuest |
+| `Trainer` | `trainers` | id, trainerCode, userId, firstName, lastName, qualification, employmentType |
+| `CourseCategory` | `course_categories` | id, name, code, isActive |
+| `Course` | `courses` | id, courseCode, categoryId, title, slug, price, status, level |
+| `Batch` | `batches` | id, batchCode, courseId, name, startDate, endDate, capacity, status |
+| `Enrollment` | `enrollments` | id, enrollmentNumber, studentId, batchId, status, basePrice, finalPrice |
+| `Payment` | `payments` | id, paymentNumber, enrollmentId, amount, method, provider, status |
+| `PaymentRefund` | `payment_refunds` | id, refundNumber, paymentId, amount, status, requestedBy |
+| `Promotion` | `promotions` | id, name, code, type, discountType, discountValue, status, startAt, endAt |
+| `Invoice` | `invoices` | id, invoiceNumber, enrollmentId, status, totalAmount, currency |
+| `Subscription` | `subscriptions` | id, subscriptionNumber, studentId, planId, status, price, nextBillingAt |
+| `StudentMembership` | `student_memberships` | id, studentId, planId, status, startDate, endDate |
+| `SystemSetting` | `system_settings` | id, category, settingKey, settingValue, valueType, isPublic, isActive |
+| `LearningModule` | `learning_modules` | id, courseId, title, displayOrder, status |
+| `Lesson` | `lessons` | id, moduleId, title, lessonType, displayOrder, status |
+| `LearningMaterial` | `learning_materials` | id, lessonId, title, type, fileUrl, displayOrder |
+| `Quiz` | `quizzes` | id, lessonId, title, timeLimitMinutes, passingScore, status |
+| `QuizAttempt` | `quiz_attempts` | id, quizId, studentId, status, score, passed |
+| `LessonProgress` | `lesson_progress` | id, lessonId, studentId, status, timeSpentSeconds |
+| `Assignment` | `assignments` | id, lessonId, title, dueAt, maxScore, status |
+| `LessonVideo` | `lesson_videos` | id, lessonId, videoUrl, durationSeconds, processingStatus |
+| `StudentCertificate` | `student_certificates` | id, studentId, courseId, certificateNumber, verificationCode |
+| `Event` | `events` | id, categoryId, title, startDate, endDate, location, status |
+| `EventRegistration` | `event_registrations` | id, eventId, studentId, status, registeredAt |
+| `AttendanceSession` | `attendance_sessions` | id, batchId, sessionDate, status, submittedAt |
+| `AttendanceRecord` | `attendance_records` | id, sessionId, studentId, status, markedAt |
 
-#### Event Registrations (`/events/:eventId/register`)
+### Enums Reference
 
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/events/:eventId/register` | Register (authenticated) | Bearer JWT | `events.registrations.create` |
-| `POST` | `/events/:eventId/register-guest` | Register (guest) | Bearer JWT | — |
-| `GET` | `/events/my-registrations` | My registrations | Bearer JWT | `events.registrations.read` |
-| `GET` | `/events/:eventId/registrations` | List registrations | Bearer JWT | `events.registrations.read` |
-| `GET` | `/events/registrations/:id` | Get registration | Bearer JWT | `events.registrations.read` |
-| `POST` | `/events/registrations/:id/approve` | Approve | Bearer JWT | `events.registrations.approve` |
-| `POST` | `/events/registrations/:id/reject` | Reject | Bearer JWT | `events.registrations.reject` |
-| `POST` | `/events/registrations/:id/cancel` | Cancel | Bearer JWT | `events.registrations.cancel` |
-| `GET` | `/events/:eventId/waitlist` | Waitlist | Bearer JWT | `events.registrations.read` |
-
-#### Event Schedules (`/events/schedules`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/events/schedules` | Create schedule | Bearer JWT | — |
-| `GET` | `/events/schedules` | List schedules | Bearer JWT | — |
-| `PATCH` | `/events/schedules/:id` | Update schedule | Bearer JWT | — |
-| `DELETE` | `/events/schedules/:id` | Delete schedule | Bearer JWT | — |
-
-#### Event Invitations (`/events/invitations`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/events/invitations` | Create invitation | Bearer JWT | — |
-| `GET` | `/events/invitations` | List invitations | Bearer JWT | — |
-| `PATCH` | `/events/invitations/:id` | Update invitation | Bearer JWT | — |
-| `POST` | `/events/invitations/:id/respond` | Respond to invitation | Bearer JWT | — |
-
-#### Event Categories (`/events/categories`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/events/categories` | Create category | Bearer JWT | — |
-| `GET` | `/events/categories` | List categories | Bearer JWT | — |
-| `GET` | `/events/categories/:id` | Get category | Bearer JWT | — |
-| `PATCH` | `/events/categories/:id` | Update category | Bearer JWT | — |
-
-#### Event Announcements (`/events/announcements`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/events/announcements` | Create announcement | Bearer JWT | — |
-| `GET` | `/events/announcements` | List announcements | Bearer JWT | — |
-| `PATCH` | `/events/announcements/:id` | Update announcement | Bearer JWT | — |
-
----
-
-### 4.29 Attendance (`/attendance`)
-
-| Method | Path | Description | Auth | Permission |
-|--------|------|-------------|------|------------|
-| `POST` | `/attendance/sessions` | Create session | Bearer JWT | `attendance.create` |
-| `GET` | `/attendance/sessions` | List sessions | Bearer JWT | `attendance.read` |
-| `GET` | `/attendance/sessions/:id` | Get session | Bearer JWT | `attendance.read` |
-| `GET` | `/attendance/sessions/:id/review` | Review before submission | Bearer JWT | `attendance.read` |
-| `GET` | `/attendance/sessions/:id/records` | Get session records | Bearer JWT | `attendance.read` |
-| `POST` | `/attendance/sessions/:id/mark` | Mark attendance | Bearer JWT | `attendance.update` |
-| `POST` | `/attendance/sessions/:id/mark-all-present` | Mark all present | Bearer JWT | `attendance.update` |
-| `PATCH` | `/attendance/sessions/:id/mark-all-present` | Mark all present (with remarks) | Bearer JWT | `attendance.update` |
-| `PATCH` | `/attendance/sessions/:id/records/:recordId` | Update record | Bearer JWT | `attendance.update` |
-| `PATCH` | `/attendance/sessions/:id/submit` | Submit session | Bearer JWT | `attendance.submit` |
-| `POST` | `/attendance/sessions/:id/lock` | Lock session | Bearer JWT | `attendance.update` |
-| `PATCH` | `/attendance/:id` | Update session | Bearer JWT | `attendance.update` |
-| `PATCH` | `/attendance/:id/cancel` | Cancel session | Bearer JWT | `attendance.update` |
-| `PATCH` | `/attendance/records/:id/correct` | Correct record | Bearer JWT | `attendance.correct` |
-| `POST` | `/attendance/excuses` | Request excuse | Bearer JWT | `attendance.excuse.request` |
-| `PATCH` | `/attendance/excuses/:id/approve` | Approve/reject excuse | Bearer JWT | `attendance.excuse.approve` |
-| `GET` | `/attendance/excuses/my` | My excuses | Bearer JWT | `attendance.excuses.view_own` |
-| `GET` | `/attendance/admin/excuses` | List excuses (staff) | Bearer JWT | `attendance.excuses.view` |
-| `GET` | `/attendance/admin/excuses/:id` | Get excuse (staff) | Bearer JWT | `attendance.excuses.view` |
-| `PATCH` | `/attendance/admin/excuses/:id/reject` | Reject excuse (staff) | Bearer JWT | `attendance.excuses.review` |
-| `GET` | `/attendance/students/me/records` | My attendance history | Bearer JWT | `attendance.read` |
-| `GET` | `/attendance/reports` | Attendance report | Bearer JWT | `attendance.reports.read` |
+| Enum | Values |
+|------|--------|
+| `UserStatus` | ACTIVE, INACTIVE, SUSPENDED |
+| `StudentStatus` | ACTIVE, INACTIVE, SUSPENDED |
+| `StudentRegistrationSource` | ADMIN, SELF, GUEST, IMPORT |
+| `TrainerStatus` | ACTIVE, INACTIVE, SUSPENDED |
+| `TrainerEmploymentType` | FULL_TIME, PART_TIME, VISITING, CONTRACT |
+| `CourseLevel` | BEGINNER, INTERMEDIATE, ADVANCED |
+| `CourseStatus` | DRAFT, PUBLISHED, ARCHIVED |
+| `CourseCurrency` | USD, KHR, THB |
+| `BatchStatus` | DRAFT, ENROLLMENT_OPEN, ONGOING, COMPLETED, CANCELLED, ARCHIVED |
+| `EnrollmentStatus` | PENDING, CONFIRMED, ACTIVE, COMPLETED, CANCELLED, REFUNDED, EXPIRED |
+| `EnrollmentSource` | ADMIN, SELF, GUEST, STAFF |
+| `PaymentMethod` | CASH, BANK_TRANSFER, KHQR, MOBILE_BANKING, CARD |
+| `PaymentProvider` | MANUAL, ABA_PAYWAY, BAKONG |
+| `PaymentStatus` | PENDING, PROCESSING, SUCCEEDED, FAILED, EXPIRED, CANCELLED, REFUNDED |
+| `RefundStatus` | PENDING, APPROVED, PROCESSING, SUCCEEDED, FAILED, REJECTED |
+| `PromotionType` | PERCENTAGE, FIXED_AMOUNT, BOGO, GROUP, EARLY_BIRD, REFERRAL |
+| `PromotionStatus` | DRAFT, ACTIVE, DISABLED, EXPIRED |
+| `DiscountType` | PERCENTAGE, FIXED_AMOUNT |
+| `InvoiceStatus` | DRAFT, ISSUED, PAID, PARTIALLY_PAID, VOIDED, OVERDUE |
+| `SubscriptionStatus` | PENDING_PAYMENT, ACTIVE, PAST_DUE, PAUSED, CANCELLED, EXPIRED |
+| `BillingInterval` | MONTHLY, QUARTERLY, YEARLY |
+| `SettingCategory` | GENERAL, ACADEMIC, SYSTEM, SECURITY, NOTIFICATION, EMAIL, PAYMENT, STORAGE, INTEGRATION, MAINTENANCE, FEATURE, BACKUP |
+| `SettingValueType` | STRING, NUMBER, BOOLEAN, OBJECT, ARRAY |
+| `LearningModuleStatus` | DRAFT, PUBLISHED, ARCHIVED |
+| `LessonStatus` | DRAFT, PUBLISHED, ARCHIVED |
+| `LessonType` | TEXT, VIDEO, QUIZ, ASSIGNMENT, LIVE |
+| `LearningMaterialType` | FILE, LINK, EMBED |
+| `QuizStatus` | DRAFT, PUBLISHED, CLOSED, ARCHIVED |
+| `QuizQuestionType` | MULTIPLE_CHOICE, TRUE_FALSE, SHORT_ANSWER, ESSAY |
+| `QuizAttemptStatus` | IN_PROGRESS, SUBMITTED, GRADED, PUBLISHED, EXPIRED |
+| `LessonProgressStatus` | STARTED, IN_PROGRESS, COMPLETED, SKIPPED |
+| `AssignmentStatus` | DRAFT, PUBLISHED, CLOSED, ARCHIVED |
+| `VideoProcessingStatus` | PENDING, PROCESSING, READY, FAILED |
+| `DataScope` | OWN, ALL, TEAM, DEPARTMENT |
+| `SettingActionType` | CREATE, UPDATE, DELETE, ACTIVATE, DEACTIVATE |
 
 ---
 
-### 4.30 Reports (`/reports`)
+## Response Format
 
-The Reports module is read-only and provides aggregated data via PostgreSQL views. Endpoints include:
-
-| Controller | Path Pattern | Description |
-|------------|-------------|-------------|
-| `students-report.controller` | `/reports/students` | Student reports |
-| `enrollments-report.controller` | `/reports/enrollments` | Enrollment reports |
-| `revenue-report.controller` | `/reports/revenue` | Revenue reports |
-| `courses-report.controller` | `/reports/courses` | Course reports |
-| `memberships-report.controller` | `/reports/memberships` | Membership reports |
-| `certificates-report.controller` | `/reports/certificates` | Certificate reports |
-| `lms-report.controller` | `/reports/lms` | LMS reports |
-| `events-report.controller` | `/reports/events` | Event reports |
-| `staff-trainers-report.controller` | `/reports/staff-trainers` | Staff/trainer reports |
-| `business-performance.controller` | `/reports/business-performance` | Business performance KPIs |
-
-All report endpoints accept date range filters and pagination parameters.
-
----
-
-## 5. Entity Relationship Diagram (Text Description)
-
-```
-┌─────────────┐      ┌──────────────┐      ┌─────────────┐
-│    User     │      │    Role      │      │ Permission  │
-│  (users)    │      │   (roles)    │      │ (permissions)│
-└──────┬──────┘      └──────┬──────┘      └──────┬──────┘
-       │                   │                      │
-       │ userRoles         │ rolePermissions      │ rolePermissions
-       ▼                   ▼                      ▼
-┌─────────────┐      ┌──────────────┐      ┌─────────────┐
-│  UserRole   │      │ RolePermission│     │             │
-│(user_roles) │      │(role_permissions)│   │             │
-└─────────────┘      └──────────────┘      └─────────────┘
-
-┌─────────────┐      ┌──────────────┐      ┌─────────────┐
-│   Student   │      │   Trainer    │      │   Course    │
-│  (students) │      │  (trainers)  │      │  (courses)  │
-└──────┬──────┘      └──────┬──────┘      └──────┬──────┘
-       │ userId (1:1)      │ userId (1:1)       │ categoryId
-       ▼                    ▼                    ▼
-    ┌──────────┐      ┌──────────┐      ┌──────────────┐
-    │   User   │      │   User   │      │ CourseCategory│
-    └──────────┘      └──────────┘      └──────────────┘
-
-┌─────────────┐      ┌──────────────┐      ┌─────────────┐
-│   Batch     │      │ Enrollment   │      │  Payment    │
-│  (batches)  │      │(enrollments) │      │ (payments)  │
-└──────┬──────┘      └──────┬──────┘      └──────┬──────┘
-       │ courseId          │ studentId          │ enrollmentId
-       │                   │ batchId            │ studentId
-       ▼                   ▼                    ▼
-    ┌──────────┐      ┌──────────┐      ┌──────────────┐
-    │  Course  │      │ Student  │      │   Student    │
-    └──────────┘      └──────────┘      └──────────────┘
-
-       │
-       │ batchId
-       ▼
-┌─────────────┐      ┌──────────────┐
-│BatchSchedule│      │ BatchTrainer │
-│(batch_schedules)│   │(batch_trainers)│
-└─────────────┘      └──────────────┘
-
-┌─────────────┐      ┌──────────────┐      ┌─────────────┐
-│  Promotion  │      │Certificate   │      │Certificate  │
-│ (promotions)│      │ (certificates)│     │Template     │
-│             │      │              │     │(certificate_  │
-└──────┬──────┘      └──────┬──────┘      │_templates)  │
-       │                   │             └───────────────┘
-       │                   │ studentId
-       │                   ▼
-       │              ┌─────────────┐
-       │              │   Student   │
-       │              └─────────────┘
-       │
-       ▼
-┌─────────────┐
-│PromotionUsage│
-│(promotion_usages)│
-└─────────────┘
-
-┌─────────────┐      ┌──────────────┐
-│  Invoice    │      │   Receipt    │
-│ (invoices)  │      │  (receipts)  │
-└──────┬──────┘      └──────┬──────┘
-       │ enrollmentId      │ paymentId
-       │ studentId         │ studentId
-       ▼                   ▼
-    ┌──────────┐      ┌──────────┐
-    │ Enrollment│     │  Payment │
-    └──────────┘      └──────────┘
-
-┌─────────────┐      ┌──────────────┐
-│ Attendance  │      │ Attendance   │
-│  Session    │      │   Record     │
-│(attendance_ │      │(attendance_  │
-│ _sessions)  │      │ _records)    │
-└──────┬──────┘      └──────┬──────┘
-       │ batchId           │ sessionId
-       │                   │ studentId
-       ▼                   ▼
-    ┌──────────┐      ┌──────────┐
-    │  Batch   │      │ Student  │
-    └──────────┘      └──────────┘
-
-┌─────────────┐      ┌──────────────┐
-│   Event     │      │EventRegistration│
-│  (events)   │      │(event_registrations)│
-└──────┬──────┘      └───────────────────┘
-       │ eventId
-       ▼
-┌─────────────┐
-│   Student   │
-└─────────────┘
-```
-
----
-
-## 6. Error Code Reference
-
-The API uses standard HTTP status codes with a consistent error envelope:
+All API responses are wrapped by the `ResponseInterceptor`:
 
 ```json
 {
-  "message": "Validation failed.",
-  "details": [
-    {
-      "field": "email",
-      "messages": ["email must be an email address"]
-    }
-  ]
-}
-```
-
-| Status | Meaning | Common Causes |
-|--------|---------|---------------|
-| `400` | Bad Request | Validation failed, invalid status transition, missing required fields |
-| `401` | Unauthorized | Missing or invalid JWT token, expired token, invalid OAuth code |
-| `403` | Forbidden | Insufficient permissions, caller cannot verify own payment/refund |
-| `404` | Not Found | Resource does not exist or has been soft-deleted |
-| `409` | Conflict | Duplicate email/slug/code, batch full, duplicate enrollment, email already registered |
-| `429` | Too Many Requests | Rate limit exceeded |
-
-**Authentication errors:**
-- `401` — "Missing or invalid token"
-- `401` — "Invalid email or password"
-- `401` — "Invalid, expired, or revoked token"
-
-**Authorization errors:**
-- `403` — "Only Super Admin can create users"
-- `403` — "Caller cannot verify their own payment"
-- `403` — "Caller cannot approve their own refund request"
-
-**Business logic errors:**
-- `400` — "Invalid status transition"
-- `400` — "Enrollment is not billable or pricing is invalid"
-- `400` — "Refund amount exceeds the remaining refundable amount"
-- `409` — "Batch full or duplicate enrollment"
-- `409` — "Email is already registered"
-- `409` — "Course code or slug conflict"
-
----
-
-## 7. Developer Quick-Start Examples
-
-### 7.1 Register and Verify Email
-
-```bash
-# 1. Register
-curl -X POST http://localhost:4000/api/v1/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{
-    "firstName": "Jane",
-    "lastName": "Smith",
-    "email": "jane.smith@example.com",
-    "password": "securePass123"
-  }'
-
-# 2. Verify email (check email for OTP code, then)
-curl -X POST http://localhost:4000/api/v1/auth/verify-email \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "jane.smith@example.com",
-    "code": "123456"
-  }'
-```
-
-### 7.2 Login and Get Token
-
-```bash
-curl -X POST http://localhost:4000/api/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "jane.smith@example.com",
-    "password": "securePass123"
-  }'
-
-# Response includes accessToken and refreshToken
-```
-
-### 7.3 Create a Course (Authenticated)
-
-```bash
-curl -X POST http://localhost:4000/api/v1/courses \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <access_token>" \
-  -d '{
-    "courseCode": "WEB101",
-    "categoryId": "<category-uuid>",
-    "title": "Web Development 101",
-    "slug": "web-development-101",
-    "description": "Introduction to web development",
-    "level": "BEGINNER",
-    "durationHours": 40,
-    "price": "500.00",
-    "currency": "USD",
-    "status": "DRAFT"
-  }'
-```
-
-### 7.4 Create a Batch
-
-```bash
-curl -X POST http://localhost:4000/api/v1/batches \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <access_token>" \
-  -d '{
-    "batchCode": "WEB101-A",
-    "courseId": "<course-uuid>",
-    "name": "Web Dev Batch A",
-    "startDate": "2027-01-15",
-    "endDate": "2027-03-15",
-    "enrollmentStartDate": "2026-12-01",
-    "enrollmentEndDate": "2027-01-10",
-    "capacity": 30,
-    "price": "500.00",
-    "currency": "USD",
-    "status": "DRAFT",
-    "isPubliclyAvailable": true
-  }'
-```
-
-### 7.5 Enroll a Student
-
-```bash
-curl -X POST http://localhost:4000/api/v1/enrollments \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <access_token>" \
-  -d '{
-    "studentId": "<student-uuid>",
-    "batchId": "<batch-uuid>",
-    "promoCode": "SUMMER20"
-  }'
-```
-
-### 7.6 Record a Payment
-
-```bash
-curl -X POST http://localhost:4000/api/v1/payments \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <access_token>" \
-  -d '{
-    "enrollmentId": "<enrollment-uuid>",
-    "amount": "400.00",
-    "currency": "USD",
-    "method": "cash",
-    "provider": "manual",
-    "transactionReference": "TXN-001",
-    "idempotencyKey": "payment-001"
-  }'
-```
-
-### 7.7 Verify a Payment
-
-```bash
-curl -X PATCH http://localhost:4000/api/v1/payments/<payment-id>/verify \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <access_token>" \
-  -d '{
-    "reason": "Payment confirmed via bank receipt"
-  }'
-```
-
-### 7.8 Public Course Catalog (No Auth Required)
-
-```bash
-curl -X GET "http://localhost:4000/api/v1/public/courses?page=1&limit=10"
-```
-
-### 7.9 Guest Enrollment (No Account Required)
-
-```bash
-curl -X POST http://localhost:4000/api/v1/public/enrollments \
-  -H "Content-Type: application/json" \
-  -d '{
-    "firstName": "Guest",
-    "lastName": "User",
-    "email": "guest@example.com",
-    "phone": "+85512345678",
-    "batchId": "<batch-uuid>"
-  }'
-```
-
-### 7.10 Refresh Token
-
-```bash
-curl -X POST http://localhost:4000/api/v1/auth/refresh \
-  -H "Content-Type: application/json" \
-  -d '{
-    "refreshToken": "<refresh_token_from_login>"
-  }'
-```
-
----
-
-## 8. Environment Configuration
-
-Key environment variables (see `.env.example`):
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `PORT` | `4000` | Server port |
-| `API_PREFIX` | `api/v1` | API route prefix |
-| `FRONTEND_URL` | — | Frontend URL for OAuth redirects |
-| `DATABASE_URL` | — | PostgreSQL connection string |
-| `REDIS_HOST` | `localhost` | Redis host |
-| `REDIS_PORT` | `6379` | Redis port |
-| `JWT_SECRET` | — | JWT signing secret |
-| `JWT_EXPIRATION` | `3600` | Access token expiry (seconds) |
-| `REFRESH_TOKEN_SECRET` | — | Refresh token secret |
-| `REFRESH_TOKEN_EXPIRATION` | `604800` | Refresh token expiry (seconds) |
-| `GOOGLE_CALLBACK_URL` | — | Google OAuth callback (`/api/v1/auth/google/callback`) |
-| `MICROSOFT_CLIENT_ID` | — | Microsoft Entra ID application (client) ID |
-| `MICROSOFT_CLIENT_SECRET` | — | Microsoft Entra ID client secret |
-| `MICROSOFT_CALLBACK_URL` | — | Microsoft OAuth callback (`/auth/microsoft/callback`) |
-| `MICROSOFT_TENANT_ID` | `common` | Microsoft tenant ID restricting sign-in (e.g. Microsoft Teams organization) |
-| `ABA_PAYWAY_RSA_PUBLIC_KEY` | — | PayWay RSA public key |
-| `BAKONG_WEBHOOK_SECRET` | — | Bakong webhook HMAC secret |
-| `PAYMENT_WEBHOOK_SECRET` | — | Generic webhook secret |
-
----
-
-## 9. Response Format
-
-All successful responses are wrapped by the `ResponseInterceptor`:
-
-```json
-{
-  "statusCode": 200,
-  "message": "Operation completed successfully.",
+  "success": true,
   "data": { ... },
-  "timestamp": "2026-12-24T01:52:00.000Z",
-  "path": "/api/v1/courses"
-}
-```
-
-List responses include pagination metadata:
-
-```json
-{
-  "statusCode": 200,
-  "message": "List of courses",
-  "data": [...],
-  "meta": {
-    "page": 1,
-    "limit": 10,
-    "total": 45,
-    "totalPages": 5
-  },
-  "timestamp": "2026-12-24T01:52:00.000Z",
-  "path": "/api/v1/courses"
+  "message": "Operation completed successfully."
 }
 ```
 
@@ -1975,31 +1421,30 @@ Error responses follow the `HttpExceptionFilter` format:
 
 ```json
 {
-  "statusCode": 400,
-  "message": "Validation failed.",
-  "details": [
-    {
-      "field": "email",
-      "messages": ["email must be an email address"]
-    }
-  ],
-  "timestamp": "2026-12-24T01:52:00.000Z",
-  "path": "/api/v1/auth/register"
+  "success": false,
+  "message": "Error description",
+  "details": [ ... ]
 }
 ```
 
 ---
 
-## 10. Swagger UI
+## Authentication Flow
 
-Interactive API documentation is available at:
-
-```
-http://localhost:4000/api/v1/docs
-```
-
-This includes all endpoints with request/response schemas, authentication (Bearer token), and "Try it out" functionality.
+1. **Register:** `POST /auth/register` → receive verification email
+2. **Verify Email:** `POST /auth/verify-email` → receive access + refresh tokens
+3. **Login:** `POST /auth/login` → receive access + refresh tokens
+4. **Access Protected Endpoints:** Include `Authorization: Bearer <access_token>` header
+5. **Refresh Token:** `POST /auth/refresh` with refresh token → new token pair
+6. **Logout:** `POST /auth/logout` with refresh token → revoke token
 
 ---
 
-*Documentation generated from source code analysis of the A&A Academy Management System (NestJS backend).*
+## OAuth Flow
+
+1. **Google:** `GET /auth/google` → redirect to Google → callback at `GET /auth/google/callback` → redirect to frontend with tokens
+2. **Microsoft:** `GET /auth/microsoft` → redirect to Microsoft → callback at `GET /auth/microsoft/callback` → redirect to frontend with tokens
+
+---
+
+*Documentation generated from source code analysis. Base path prefix: `/api/v1` (configurable).*
