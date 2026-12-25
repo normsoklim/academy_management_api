@@ -9,7 +9,7 @@ import { AppService } from './app.service.js';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { BullModule } from '@nestjs/bullmq';
-import IORedis from 'ioredis';
+import { Redis as IORedis } from 'ioredis';
 import { validationSchema } from './config/validation.schema.js';
 import redisConfig from './config/redis.config.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -55,17 +55,15 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
     }),
     ScheduleModule.forRoot(),
     BullModule.forRootAsync({
-      imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => {
-        const redis = configService.get('redis');
+      useFactory: (config: ConfigService) => {
+        const redisUrl = config.getOrThrow<string>('REDIS_URL');
 
-        return {
-          connection: {
-            url: redis.url,
-            maxRetriesPerRequest: null,
-          },
-        };
+        const connection = new IORedis(redisUrl, {
+          maxRetriesPerRequest: null,
+        });
+
+        return { connection };
       },
     }),
     DatabaseModule,

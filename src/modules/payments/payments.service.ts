@@ -8,6 +8,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, IsNull, Not, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 
 import { Payment } from './entities/payment.entity.js';
 import { PaymentStatusHistory } from './entities/payment-status-history.entity.js';
@@ -88,6 +90,10 @@ export class PaymentsService {
     private readonly auditLogsService: AuditLogsService,
     private readonly dataScopeService: DataScopeService,
     private readonly configService: ConfigService,
+
+    @InjectQueue('payment-verification')
+    private readonly paymentQueue: Queue,
+
     private readonly invoicesService: InvoicesService,
     private readonly membershipsService: MembershipsService,
     private readonly subscriptionsService: SubscriptionsService,
@@ -591,7 +597,9 @@ export class PaymentsService {
     const enrollmentId = dto.enrollmentId ?? null;
 
     try {
-      return await this.dataSource.transaction(async (manager) => {
+      let isNewPayment = false;
+
+      const saved = await this.dataSource.transaction(async (manager) => {
         const paymentRepo = manager.getRepository(Payment);
         const historyRepo = manager.getRepository(PaymentStatusHistory);
 
@@ -853,8 +861,15 @@ export class PaymentsService {
           manager,
         );
 
+        isNewPayment = true;
         return saved;
       });
+
+      if (isNewPayment) {
+        await this.schedulePaymentVerification(saved.id);
+      }
+
+      return saved;
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(
@@ -863,6 +878,31 @@ export class PaymentsService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Schedules a Bakong payment verification job on the BullMQ queue.
+   *
+   * The job retries every 3 seconds for up to 200 attempts (~10 minutes).
+   * The processor stops polling when the payment succeeds, expires, or the
+   * attempt limit is reached, so payments are never left stuck in PENDING.
+   */
+  async schedulePaymentVerification(paymentId: string): Promise<void> {
+    await this.paymentQueue.add(
+      'verify-payment',
+      { paymentId },
+      {
+        jobId: `verify-${paymentId}`,
+        delay: 3000,
+        attempts: 200,
+        backoff: {
+          type: 'fixed',
+          delay: 3000,
+        },
+        removeOnComplete: true,
+        removeOnFail: false,
+      },
+    );
   }
 
   /**
@@ -1989,6 +2029,9 @@ export class PaymentsService {
     paymentId: string;
     transactionHash: string;
     senderAccountId: string | null;
+    amount: string;
+    currency: string;
+    receiverAccountId: string;
   }): Promise<Payment> {
     return this.dataSource.transaction(async (manager) => {
       const paymentRepo = manager.getRepository(Payment);
@@ -2014,6 +2057,26 @@ export class PaymentsService {
       ) {
         throw new ConflictException(
           `Payment ${payment.paymentNumber} is ${payment.status} and cannot be confirmed.`,
+        );
+      }
+
+      // Validate transaction details before confirming to prevent
+      // misrouted or tampered transactions from crediting the wrong payment.
+      if (payment.amount !== params.amount) {
+        throw new BadRequestException(
+          `Bakong transaction amount ${params.amount} does not match payment ${payment.amount}.`,
+        );
+      }
+
+      if (payment.currency !== params.currency) {
+        throw new BadRequestException(
+          `Bakong transaction currency ${params.currency} does not match payment ${payment.currency}.`,
+        );
+      }
+
+      if (payment.receiverAccountId !== params.receiverAccountId) {
+        throw new BadRequestException(
+          `Bakong transaction receiver ${params.receiverAccountId} does not match payment receiver ${payment.receiverAccountId}.`,
         );
       }
 

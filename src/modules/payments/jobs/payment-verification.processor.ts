@@ -109,13 +109,22 @@ export class PaymentVerificationProcessor extends WorkerHost {
 
   private async confirmPayment(
     payment: { id: string; paymentNumber: string },
-    transaction: { hash: string; fromAccountId?: string },
+    transaction: {
+      hash: string;
+      fromAccountId?: string;
+      toAccountId: string;
+      currency: string;
+      amount: number;
+    },
   ): Promise<void> {
     try {
       await this.paymentsService.confirmBakongPayment({
         paymentId: payment.id,
         transactionHash: transaction.hash,
         senderAccountId: transaction.fromAccountId ?? null,
+        amount: String(transaction.amount),
+        currency: transaction.currency,
+        receiverAccountId: transaction.toAccountId,
       });
 
       this.logger.log(
