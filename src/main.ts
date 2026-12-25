@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import {
   BadRequestException,
+  RequestMethod,
   ValidationPipe,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -23,7 +24,14 @@ async function bootstrap() {
   const port = configService.get<number>('PORT', 4000);
 
   const frontendUrl = configService.get<string>('FRONTEND_URL');
-  app.setGlobalPrefix(apiPrefix);
+  // Microsoft OAuth routes are mounted at the root (/auth/microsoft/...) so
+  // they match MICROSOFT_CALLBACK_URL exactly as registered in Entra ID.
+  app.setGlobalPrefix(apiPrefix, {
+    exclude: [
+      { path: 'auth/microsoft', method: RequestMethod.GET },
+      { path: 'auth/microsoft/callback', method: RequestMethod.GET },
+    ],
+  });
 
   app.enableCors({
     origin: frontendUrl,

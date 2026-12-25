@@ -1,4 +1,4 @@
-import {
+﻿import {
   IsBoolean,
   IsDateString,
   IsNumber,
@@ -12,6 +12,14 @@ import {
 export class CreateQuizDto {
   @IsUUID()
   courseId: string;
+
+  @IsOptional()
+  @IsUUID()
+  moduleId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  lessonId?: string;
 
   @IsString()
   @MaxLength(200)
@@ -57,4 +65,12 @@ export class CreateQuizDto {
   @IsOptional()
   @IsBoolean()
   showResults?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  showCorrectAnswers?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  showFeedback?: boolean;
 }

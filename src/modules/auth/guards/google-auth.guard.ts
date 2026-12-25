@@ -1,14 +1,9 @@
 import { ExecutionContext, Injectable } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 
-/**
- * Request shape used by the OAuth callback. When Google sign-in fails we store
- * the failure here instead of throwing, so the controller can redirect the
- * browser back to the frontend with a readable message.
- */
-export interface OAuthFailureRequest {
-  authError?: unknown;
-}
+import type { OAuthFailureRequest } from './oauth-failure-request.js';
+
+export type { OAuthFailureRequest };
 
 /**
  * Like `AuthGuard('google')`, but never throws on failure.

@@ -144,6 +144,41 @@ export class Payment {
   })
   transactionReference: string | null;
 
+  /**
+   * Bakong KHQR MD5 hash. Used to verify transaction status via Bakong's
+   * check_transaction_by_md5 API. Stored when the QR is generated so the
+   * scheduled job can poll Bakong for payment status updates.
+   */
+  @Column({ name: 'bakong_md5', type: 'varchar', length: 255, nullable: true })
+  bakongMd5: string | null;
+
+  /**
+   * QR code expiration timestamp. After this time the payment is marked
+   * EXPIRED and automatic verification stops.
+   */
+  @Column({ name: 'expires_at', type: 'timestamptz', nullable: true })
+  expiresAt: Date | null;
+
+  /**
+   * Timestamp when the payment was confirmed as PAID by Bakong verification.
+   */
+  @Column({ name: 'paid_at', type: 'timestamptz', nullable: true })
+  paidAt: Date | null;
+
+  /**
+   * Unique Bakong transaction hash returned by check_transaction_by_md5.
+   * Constrained unique to prevent duplicate crediting of the same payment.
+   */
+  @Column({ name: 'transaction_hash', type: 'varchar', length: 255, nullable: true })
+  transactionHash: string | null;
+
+  /**
+   * The merchant Bakong account that should receive the funds. Used to
+   * validate that data.toAccountId matches the expected receiver.
+   */
+  @Column({ name: 'receiver_account_id', type: 'varchar', length: 255, nullable: true })
+  receiverAccountId: string | null;
+
   @Column({ name: 'proof_url', type: 'text', nullable: true })
   proofUrl: string | null;
 

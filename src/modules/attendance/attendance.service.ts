@@ -79,7 +79,7 @@ const ASSIGNED_BATCH_EXISTS = `
   )
 `;
 
-interface AttendanceRecordRow {
+export interface AttendanceRecordRow {
   id: string;
   studentId: string;
   studentCode: string | null;
@@ -92,7 +92,7 @@ interface AttendanceRecordRow {
   remarks: string | null;
 }
 
-interface AttendanceSummary {
+export interface AttendanceSummary {
   total: number;
   present: number;
   absent: number;

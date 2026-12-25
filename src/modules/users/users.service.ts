@@ -249,10 +249,29 @@ export class UsersService {
   }
 
   /**
+   * Links an existing account to a Microsoft identity and activates/verifies
+   * it.
+   */
+  async linkMicrosoftAccount(
+    id: string,
+    microsoftId: string,
+  ): Promise<User | null> {
+    return this.usersRepository.linkMicrosoftAccount(id, microsoftId);
+  }
+
+  /**
    * Finds a user by their Google subject id, including the hidden id column.
    */
   async findByGoogleId(googleId: string): Promise<User | null> {
     return this.usersRepository.findByGoogleId(googleId);
+  }
+
+  /**
+   * Finds a user by their Microsoft subject id, including the hidden id
+   * column.
+   */
+  async findByMicrosoftId(microsoftId: string): Promise<User | null> {
+    return this.usersRepository.findByMicrosoftId(microsoftId);
   }
 
   /**

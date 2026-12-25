@@ -9,6 +9,7 @@ import { NotificationPreference } from './entities/notification-preference.entit
 import { NotificationOutbox } from './entities/notification-outbox.entity.js';
 import { NotificationSchedule } from './schedules/entities/notification-schedule.entity.js';
 import { NotificationAutomationRule } from './automation/entities/notification-automation-rule.entity.js';
+import { User } from '../users/entities/user.entity.js';
 
 import { NotificationService } from './services/notification.service.js';
 import { NotificationsController } from './notifications.controller.js';
@@ -16,6 +17,7 @@ import { NotificationCoreService } from './notifications/notification-core.servi
 import { NotificationPreferencesService } from './preferences/notification-preferences.service.js';
 import { TemplatesService } from './templates/templates.service.js';
 import { TemplatesController } from './templates/templates.controller.js';
+import { NotificationTemplateRendererService } from './templates/notification-template-renderer.service.js';
 import { InAppNotificationService } from './providers/in-app/in-app.service.js';
 import { SmtpEmailService } from './providers/email/smtp-email.service.js';
 import { OutboxService } from './outbox/outbox.service.js';
@@ -40,6 +42,7 @@ import { NotificationQueueModule } from './queue/notification-queue.module.js';
 
 import { PermissionsModule } from '../permissions/permissions.module.js';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module.js';
+import { UserRole } from '../roles/entities/user-role.entity.js';
 
 export const EMAIL_PROVIDER = 'EMAIL_PROVIDER';
 
@@ -54,6 +57,8 @@ export const EMAIL_PROVIDER = 'EMAIL_PROVIDER';
       NotificationOutbox,
       NotificationSchedule,
       NotificationAutomationRule,
+      User,
+      UserRole
     ]),
     NotificationQueueModule,
     PermissionsModule,
@@ -70,6 +75,7 @@ export const EMAIL_PROVIDER = 'EMAIL_PROVIDER';
   providers: [
     NotificationService,
     TemplatesService,
+    NotificationTemplateRendererService,
     InAppNotificationService,
     OutboxService,
     SmtpEmailService,

@@ -68,6 +68,7 @@ import { QuizAnswer } from '../modules/lms/entities/quiz-answer.entity.js';
 import { QuizQuestionMap } from '../modules/lms/quizzes/entities/quiz-question-map.entity.js';
 import { QuizAttemptQuestion } from '../modules/lms/quizzes/entities/quiz-attempt-question.entity.js';
 import { QuizAttemptSelectedOption } from '../modules/lms/quizzes/entities/quiz-attempt-selected-option.entity.js';
+import { QuizAnswerGradeHistory } from '../modules/lms/quizzes/entities/quiz-answer-grade-history.entity.js';
 import { EventCategory } from '../modules/events/entities/event-category.entity.js';
 import { Event } from '../modules/events/entities/event.entity.js';
 import { EventSchedule } from '../modules/events/entities/event-schedule.entity.js';
@@ -176,6 +177,7 @@ export default new DataSource({
     QuizQuestionMap,
     QuizAttemptQuestion,
     QuizAttemptSelectedOption,
+    QuizAnswerGradeHistory,
     EventCategory,
     Event,
     EventSchedule,
@@ -204,3 +206,4 @@ export default new DataSource({
   migrationsRun: false,
   logging: process.env.NODE_ENV === 'development',
 });
+

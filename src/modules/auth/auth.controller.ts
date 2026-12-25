@@ -31,9 +31,11 @@ import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { AllowPasswordChangeRequired } from './decorators/allow-password-change-required.decorator.js';
 import { GoogleAuthGuard } from './guards/google-auth.guard.js';
+import { MicrosoftAuthGuard } from './guards/microsoft-auth.guard.js';
 import type { OAuthFailureRequest } from './guards/google-auth.guard.js';
 import { describeOAuthError } from './oauth-error.js';
 import { GoogleProfile } from './strategies/google.strategy.js';
+import { MicrosoftProfile } from './strategies/microsoft.strategy.js';
 import type { AuthenticatedUser } from './strategies/jwt.strategy.js';
 import { getRequestInfo } from '../../common/request-info.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
@@ -180,6 +182,62 @@ export class AuthController {
   })
   googleAuth(): void {
     // Passport redirects to Google's consent page.
+  }
+
+  @Get('microsoft')
+  @SkipResponseTransform()
+  @UseGuards(MicrosoftAuthGuard)
+  @ApiOperation({
+    summary: 'Start Microsoft OAuth sign-in',
+    description:
+      'Redirects the browser to Microsoft (Entra ID) to sign in with a work or school account in the configured tenant. Mounted at /auth/microsoft (no API prefix) to match MICROSOFT_CALLBACK_URL.',
+  })
+  microsoftAuth(): void {
+    // Passport redirects to Microsoft's consent page.
+  }
+
+  @Get('microsoft/callback')
+  @SkipResponseTransform()
+  @UseGuards(MicrosoftAuthGuard)
+  @ApiOperation({ summary: 'Handle the Microsoft OAuth callback' })
+  async microsoftCallback(
+    @Req() request: Request & OAuthFailureRequest & { user?: MicrosoftProfile },
+    @Res() response: Response,
+  ): Promise<void> {
+    const frontendUrl = this.configService.get<string>('FRONTEND_URL');
+
+    if (request.authError || !request.user) {
+      this.logger.warn(
+        `Microsoft sign-in failed: ${describeOAuthError(request.authError, 'Microsoft')}`,
+      );
+      response.redirect(
+        `${frontendUrl}/auth/callback` +
+          `?error=${encodeURIComponent(describeOAuthError(request.authError, 'Microsoft'))}`,
+      );
+      return;
+    }
+
+    try {
+      const authResponse = await this.authService.microsoftLogin(
+        request.user,
+        getRequestInfo(request),
+      );
+
+      response.redirect(
+        `${frontendUrl}/auth/callback` +
+          `?token=${encodeURIComponent(authResponse.accessToken)}` +
+          `&expiresIn=${encodeURIComponent(authResponse.expiresIn)}` +
+          `&refreshToken=${encodeURIComponent(authResponse.refreshToken)}` +
+          `&refreshExpiresIn=${encodeURIComponent(authResponse.refreshExpiresIn)}`,
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Microsoft sign-in failed.';
+      this.logger.warn(`Microsoft sign-in rejected: ${message}`);
+      response.redirect(
+        `${frontendUrl}/auth/callback?error=${encodeURIComponent(message)}`,
+      );
+    }
   }
 
   @Get('google/callback')

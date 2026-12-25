@@ -54,6 +54,20 @@ export class QuizQuestion {
   @Column({ type: 'text', nullable: true })
   explanation: string | null;
 
+  @Column({
+    name: 'accepted_answers',
+    type: 'jsonb',
+    nullable: true,
+  })
+  acceptedAnswers: string[] | null;
+
+  @Column({
+    name: 'case_sensitive',
+    type: 'boolean',
+    default: false,
+  })
+  caseSensitive: boolean;
+
   @OneToMany(() => QuizQuestionOption, (option) => option.question)
   options: QuizQuestionOption[];
 

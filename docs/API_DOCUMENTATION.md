@@ -32,7 +32,7 @@ The A&A Academy Management System (A&A-AMS) is a NestJS-based backend platform f
 | Module | Responsibility |
 |--------|---------------|
 | `users` | Core user accounts (authentication identity) |
-| `auth` | Registration, login, email verification, password reset, OAuth (Google), token refresh |
+| `auth` | Registration, login, email verification, password reset, OAuth (Google, Microsoft), token refresh |
 | `roles` | Role management and user-role assignment |
 | `permissions` | Atomic permission codes (`module.action`) and role-permission mapping |
 | `audit-logs` | Immutable audit trail of create/update/delete actions |
@@ -130,6 +130,7 @@ Each entity below lists its attributes with TypeScript type, database column typ
 | `passwordResetAttempts` | `int` | No | `0` | Reset attempt counter |
 | `passwordResetSentAt` | `timestamptz` | Yes | — | Last reset email sent |
 | `googleId` | `string` (varchar 255) | Yes | `select: false` | Google OAuth subject ID (unique index) |
+| `microsoftId` | `string` (varchar 255) | Yes | `select: false` | Microsoft OAuth subject ID (unique index) |
 | `createdAt` | `timestamptz` | No | auto | Creation timestamp |
 | `updatedAt` | `timestamptz` | No | auto | Last update timestamp |
 | `deletedAt` | `timestamptz` | Yes | — | Soft-delete timestamp |
@@ -137,7 +138,7 @@ Each entity below lists its attributes with TypeScript type, database column typ
 **Relationships:**
 - `userRoles` → `UserRole[]` (one-to-many)
 
-**Indexes:** `UQ_users_email` (unique), `UQ_users_google_id` (unique)
+**Indexes:** `UQ_users_email` (unique), `UQ_users_google_id` (unique), `UQ_users_microsoft_id` (unique)
 
 ---
 
@@ -1023,6 +1024,14 @@ All paths are relative to the base URL `http://localhost:4000/api/v1`.
 | `GET` | `/auth/me` | Get current user profile | Bearer JWT | — |
 | `GET` | `/auth/google` | Start Google OAuth | Public | — |
 | `GET` | `/auth/google/callback` | Google OAuth callback | Public | — |
+| `GET` | `/auth/microsoft` | Start Microsoft OAuth | Public | — |
+| `GET` | `/auth/microsoft/callback` | Microsoft OAuth callback | Public | — |
+
+> **Microsoft OAuth paths:** `/auth/microsoft` and `/auth/microsoft/callback`
+> are mounted at the server root (`http://localhost:4000/auth/microsoft...`),
+> without the `/api/v1` prefix, so the callback matches `MICROSOFT_CALLBACK_URL`
+> as registered in Entra ID. Both redirect to `${FRONTEND_URL}/auth/callback`
+> with `token`, `expiresIn`, `refreshToken`, `refreshExpiresIn`, or `error`.
 
 **Request: Register**
 ```json
@@ -1919,6 +1928,11 @@ Key environment variables (see `.env.example`):
 | `JWT_EXPIRATION` | `3600` | Access token expiry (seconds) |
 | `REFRESH_TOKEN_SECRET` | — | Refresh token secret |
 | `REFRESH_TOKEN_EXPIRATION` | `604800` | Refresh token expiry (seconds) |
+| `GOOGLE_CALLBACK_URL` | — | Google OAuth callback (`/api/v1/auth/google/callback`) |
+| `MICROSOFT_CLIENT_ID` | — | Microsoft Entra ID application (client) ID |
+| `MICROSOFT_CLIENT_SECRET` | — | Microsoft Entra ID client secret |
+| `MICROSOFT_CALLBACK_URL` | — | Microsoft OAuth callback (`/auth/microsoft/callback`) |
+| `MICROSOFT_TENANT_ID` | `common` | Microsoft tenant ID restricting sign-in (e.g. Microsoft Teams organization) |
 | `ABA_PAYWAY_RSA_PUBLIC_KEY` | — | PayWay RSA public key |
 | `BAKONG_WEBHOOK_SECRET` | — | Bakong webhook HMAC secret |
 | `PAYMENT_WEBHOOK_SECRET` | — | Generic webhook secret |

@@ -25,7 +25,8 @@ export interface CreateOAuthUserData {
   firstName: string;
   lastName: string;
   email: string;
-  googleId: string;
+  googleId?: string;
+  microsoftId?: string;
 }
 
 export interface EmailVerificationUpdate {
@@ -92,15 +93,17 @@ export class UsersRepository {
   }
 
   /**
-   * Creates an account that authenticated through Google. Google has already
-   * verified the email, so the account is active and verified with no password.
+   * Creates an account that authenticated through an OAuth provider. The
+   * provider has already verified the email, so the account is active and
+   * verified with no password.
    */
   async createOAuthUser(data: CreateOAuthUserData): Promise<User> {
     const user = this.userRepository.create({
       firstName: data.firstName,
       lastName: data.lastName,
       email: data.email.toLowerCase().trim(),
-      googleId: data.googleId,
+      googleId: data.googleId ?? null,
+      microsoftId: data.microsoftId ?? null,
       passwordHash: null,
       status: UserStatus.ACTIVE,
       isEmailVerified: true,
@@ -119,6 +122,22 @@ export class UsersRepository {
   ): Promise<User | null> {
     await this.userRepository.update(id, {
       googleId,
+      isEmailVerified: true,
+      status: UserStatus.ACTIVE,
+    });
+    return this.findById(id);
+  }
+
+  /**
+   * Links an existing account to a Microsoft identity and marks it verified
+   * and active. The caller must ensure the account is not suspended.
+   */
+  async linkMicrosoftAccount(
+    id: string,
+    microsoftId: string,
+  ): Promise<User | null> {
+    await this.userRepository.update(id, {
+      microsoftId,
       isEmailVerified: true,
       status: UserStatus.ACTIVE,
     });
@@ -257,6 +276,18 @@ export class UsersRepository {
       .createQueryBuilder('user')
       .addSelect('user.googleId')
       .where('user.googleId = :googleId', { googleId })
+      .getOne();
+  }
+
+  /**
+   * Loads a user including the Microsoft subject id, which the entity hides
+   * from ordinary queries via `select: false`.
+   */
+  async findByMicrosoftId(microsoftId: string): Promise<User | null> {
+    return this.userRepository
+      .createQueryBuilder('user')
+      .addSelect('user.microsoftId')
+      .where('user.microsoftId = :microsoftId', { microsoftId })
       .getOne();
   }
 

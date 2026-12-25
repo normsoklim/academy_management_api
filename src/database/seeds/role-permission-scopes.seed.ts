@@ -29,6 +29,7 @@ const scopePolicies: Record<string, Record<string, DataScope>> = {
     'payments.*': DataScope.OWN,
     'invoices.*': DataScope.ALL,
     'certificates.*': DataScope.ALL,
+    'quiz.*': DataScope.ALL,
   },
 
   TRAINER: {
@@ -40,6 +41,7 @@ const scopePolicies: Record<string, Record<string, DataScope>> = {
     'schedules.*': DataScope.ASSIGNED,
     'attendance.*': DataScope.ASSIGNED,
     'lms.*': DataScope.ASSIGNED,
+    'quiz.*': DataScope.ASSIGNED,
   },
 
   ACCOUNTANT: {
@@ -83,6 +85,7 @@ const scopePolicies: Record<string, Record<string, DataScope>> = {
     'lms.progress.report': DataScope.OWN,
     'lms.report.read': DataScope.OWN,
     'certificates.*': DataScope.OWN,
+    'quiz.*': DataScope.OWN,
   },
 };
 

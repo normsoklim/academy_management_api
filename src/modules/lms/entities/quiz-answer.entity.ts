@@ -53,11 +53,20 @@ export class QuizAnswer {
   @Column({ name: 'selected_option_ids', type: 'jsonb', nullable: true })
   selectedOptionIds: string[] | null;
 
-  @Column({ name: 'awarded_marks', type: 'numeric', precision: 8, scale: 2, nullable: true })
-  awardedMarks: string | null;
+  @Column({ name: 'marks_obtained', type: 'numeric', precision: 8, scale: 2, nullable: true })
+  marksObtained: string | null;
 
   @Column({ name: 'is_correct', type: 'boolean', nullable: true })
   isCorrect: boolean | null;
+
+  @Column({ name: 'graded_by', type: 'uuid', nullable: true })
+  gradedBy: string | null;
+
+  @Column({ name: 'grading_feedback', type: 'text', nullable: true })
+  gradingFeedback: string | null;
+
+  @Column({ name: 'graded_at', type: 'timestamptz', nullable: true })
+  gradedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

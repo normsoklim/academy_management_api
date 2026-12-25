@@ -12,7 +12,7 @@ import {
   NotificationAttemptStatus,
 } from '../common/enums/notification.enums.js';
 
-import { NotificationDelivery } from './notification-delivery.entity.js';
+import { NotificationDelivery as _NotificationDelivery, type NotificationDelivery } from './notification-delivery.entity.js';
 
 @Entity('notification_delivery_attempts')
 @Unique(['deliveryId', 'attemptNumber'])
@@ -24,7 +24,7 @@ export class NotificationDeliveryAttempt {
   deliveryId: string;
 
   @ManyToOne(
-    () => NotificationDelivery,
+    () => _NotificationDelivery,
     (delivery) => delivery.deliveryAttempts,
     { onDelete: 'RESTRICT' },
   )

@@ -4,6 +4,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 
 import { SystemSetting } from './entities/system-setting.entity.js';
 import { SystemSettingHistory } from './entities/system-setting-history.entity.js';
+import { UserRole } from '../roles/entities/user-role.entity.js';
 
 import { SettingsController } from './settings.controller.js';
 import { SettingsService } from './settings.service.js';
@@ -45,7 +46,13 @@ import { PermissionsModule } from '../permissions/permissions.module.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([SystemSetting, SystemSettingHistory]),
+    TypeOrmModule.forFeature([
+      SystemSetting,
+      SystemSettingHistory,
+      // UserRole is required so PermissionsGuard (which needs
+      // UserRoleRepository) can resolve its dependencies in this module.
+      UserRole,
+    ]),
     AuditLogsModule,
     PermissionsModule,
     ConfigModule,

@@ -5,15 +5,28 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { BakongKHQR, IndividualInfo, khqrData } from 'bakong-khqr';
 import * as QRCode from 'qrcode';
 import { randomUUID } from 'node:crypto';
+import { fetch } from 'undici';
 
 import { PaymentsService } from './payments.service.js';
 import { PaymentProvider } from './enums/payment-provider.enum.js';
 import { PaymentStatus } from './enums/payment-status.enum.js';
 
 import type { AuditRequestInfo } from '../../common/request-info.js';
+
+/** Result of checking a Bakong transaction by MD5. */
+export interface BakongTransactionCheckResult {
+  md5: string;
+  status: 'pending' | 'success' | 'failed' | 'cancelled';
+  amount?: string;
+  currency?: string;
+  transactionId?: string;
+  paidAt?: string;
+  raw: unknown;
+}
 
 /** Result returned when a KHQR code is generated for a payment. */
 export interface BakongQrResult {
@@ -143,9 +156,13 @@ export class BakongQrService {
       width: 320,
     });
 
+    // Persist the MD5 on the payment so the scheduled job can look it up
+    // and verify the transaction status via Bakong's check_transaction_by_md5 API.
+    await this.paymentsService.updateBakongMd5(payment.id, md5);
+
     this.logger.log(
       `Generated KHQR for payment ${payment.paymentNumber} ` +
-        `(transaction ${transactionId}, expires ${expiresAt.toISOString()}).`,
+        `(transaction ${transactionId}, md5 ${md5}, expires ${expiresAt.toISOString()}).`,
     );
 
     return {
@@ -162,6 +179,174 @@ export class BakongQrService {
       md5,
       expiresAt: expiresAt.toISOString(),
     };
+  }
+
+  /**
+   * Checks a Bakong transaction status by MD5 using Bakong's
+   * check_transaction_by_md5 API.
+   *
+   * Bakong's API endpoint is configurable via BAKONG_CHECK_TRANSACTION_URL
+   * (defaults to https://api.bakong.gov.kh/v1/check_transaction_by_md5).
+   * The request is signed with BAKONG_API_KEY if configured.
+   */
+  async checkTransactionByMd5(md5: string): Promise<BakongTransactionCheckResult> {
+    const checkUrl =
+      this.configService.get<string>('BAKONG_CHECK_TRANSACTION_URL') ??
+      'https://api.bakong.gov.kh/v1/check_transaction_by_md5';
+
+    const apiKey =
+      this.configService.get<string>('BAKONG_API_TOKEN') ??
+      this.configService.get<string>('BAKONG_API_KEY');
+
+    const body = JSON.stringify({ md5 });
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+
+    if (apiKey) {
+      headers['Authorization'] = `Bearer ${apiKey}`;
+    }
+
+    let response: any;
+
+    try {
+      response = await fetch(checkUrl, {
+        method: 'POST',
+        headers,
+        body,
+      });
+    } catch (error) {
+      // Bakong API is not reachable (e.g. wrong URL in .env, network down,
+      // or API not yet configured). Return pending so the frontend keeps
+      // polling without getting a 500 error.
+      this.logger.warn(
+        `Bakong check transaction API unreachable (${checkUrl}): ${
+          error instanceof Error ? error.message : 'unknown error'
+        }. Returning pending status.`,
+      );
+
+      return {
+        md5,
+        status: 'pending',
+        raw: { error: 'api_unreachable' },
+      };
+    }
+
+    if (!response.ok) {
+      // Bakong API returned an error (e.g. 404 if endpoint not configured,
+      // or transaction not found). Return pending so the frontend keeps
+      // polling without getting a 500 error.
+      let errorBody: unknown;
+      try {
+        errorBody = await response.json();
+      } catch {
+        errorBody = await response.text();
+      }
+
+      this.logger.warn(
+        `Bakong check transaction API returned ${response.status} for MD5 ${md5}. Body: ${JSON.stringify(errorBody)}. Returning pending status.`,
+      );
+
+      return {
+        md5,
+        status: 'pending',
+        raw: { error: `api_returned_${response.status}`, body: errorBody },
+      };
+    }
+
+    const data = (await response.json()) as Record<string, unknown>;
+
+    // Normalize Bakong's response into a common shape.
+    // Bakong's actual response format may vary; adjust the field mapping
+    // below to match the real API documentation.
+    const dataObj = data.data as Record<string, unknown> | undefined;
+    const statusRaw =
+      (data.status as string | undefined) ??
+      dataObj?.status ??
+      dataObj?.transaction_status ??
+      'pending';
+
+    let status: BakongTransactionCheckResult['status'] = 'pending';
+    const statusStr = String(statusRaw).toLowerCase();
+    if (
+      statusStr.includes('success') ||
+      statusStr.includes('paid') ||
+      statusStr.includes('completed')
+    ) {
+      status = 'success';
+    } else if (statusStr.includes('fail') || statusStr.includes('cancel')) {
+      status = 'failed';
+    }
+
+    const asString = (v: unknown): string | undefined =>
+      typeof v === 'string' ? v : undefined;
+
+    return {
+      md5,
+      status,
+      amount: asString(data.amount) ?? asString(dataObj?.amount),
+      currency: asString(data.currency) ?? asString(dataObj?.currency),
+      transactionId:
+        asString(data.transaction_id) ?? asString(dataObj?.transaction_id),
+      paidAt: asString(data.paid_at) ?? asString(dataObj?.paid_at),
+      raw: data,
+    };
+  }
+
+  /**
+   * Scheduled job that automatically checks all pending Bakong payments
+   * by MD5 using Bakong's check_transaction_by_md5 API.
+   *
+   * Runs every 5 minutes. For each pending Bakong payment with a stored
+   * bakongMd5, it calls Bakong's API and confirms the payment if the
+   * transaction has succeeded.
+   *
+   * Disabled in production unless BAKONG_AUTO_VERIFY=true is set, since
+   * production should rely on signed webhooks from Bakong instead.
+   */
+  @Cron(CronExpression.EVERY_5_MINUTES, {
+    name: 'bakong-md5-auto-verify',
+  })
+  async autoVerifyPendingBakongPayments(): Promise<void> {
+    const autoVerifyEnabled =
+      this.configService.get<boolean>('BAKONG_AUTO_VERIFY') === true;
+
+    if (!autoVerifyEnabled) {
+      return;
+    }
+
+    const payments =
+      await this.paymentsService.findPendingBakongPaymentsWithMd5();
+
+    for (const payment of payments) {
+      try {
+        if (!payment.bakongMd5) continue;
+
+        const result = await this.checkTransactionByMd5(payment.bakongMd5);
+
+        if (result.status === 'success' && payment.transactionReference) {
+          await this.paymentsService.confirmProviderPayment(
+            payment.id,
+            PaymentProvider.BAKONG,
+            result.transactionId ?? payment.transactionReference,
+            payment.transactionReference,
+            result.amount ?? payment.amount,
+            result.currency ?? payment.currency,
+          );
+
+          this.logger.log(
+            `Auto-verified payment ${payment.paymentNumber} via Bakong MD5 check (${payment.bakongMd5}).`,
+          );
+        }
+      } catch (error) {
+        this.logger.error(
+          `Failed to auto-verify payment ${payment.id}: ${
+            error instanceof Error ? error.message : 'unknown error'
+          }`,
+        );
+        // Continue with other payments; don't let one failure stop the job.
+      }
+    }
   }
 
   /**

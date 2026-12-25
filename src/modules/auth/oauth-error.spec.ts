@@ -30,4 +30,16 @@ describe('describeOAuthError', () => {
       'Google sign-in failed. Please try again.',
     );
   });
+
+  it('uses the provider name in Microsoft messages', () => {
+    expect(describeOAuthError({ code: 'access_denied' }, 'Microsoft')).toBe(
+      'Microsoft sign-in was cancelled.',
+    );
+    expect(describeOAuthError({ code: 'invalid_grant' }, 'Microsoft')).toBe(
+      'The Microsoft sign-in link expired. Please try again.',
+    );
+    expect(describeOAuthError(undefined, 'Microsoft')).toBe(
+      'Microsoft sign-in failed. Please try again.',
+    );
+  });
 });

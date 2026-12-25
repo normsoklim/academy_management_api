@@ -13,6 +13,11 @@ import type { QuizAttempt as AttemptType } from '../../entities/quiz-attempt.ent
 import { QuizQuestion } from '../../entities/quiz-question.entity.js';
 import type { QuizQuestion as QuestionType } from '../../entities/quiz-question.entity.js';
 
+export type QuizGradingMethod =
+  | 'AUTO_OBJECTIVE'
+  | 'AUTO_TEXT'
+  | 'MANUAL';
+
 /**
  * Preserves the question snapshot and order presented to the student in a
  * specific attempt. This ensures that later edits to the question bank cannot
@@ -65,6 +70,10 @@ export class QuizAttemptQuestion {
   })
   marksSnapshot: string;
 
+  /**
+   * Student-safe snapshot: option text/order only. Grading keys never belong
+   * in this object so it can be safely mapped into attempt responses.
+   */
   @Column({
     name: 'options_snapshot',
     type: 'jsonb',
@@ -74,7 +83,48 @@ export class QuizAttemptQuestion {
     optionId: string;
     optionText: string;
     displayOrder: number;
+    /** Legacy snapshots may still contain this flag; never return it. */
+    isCorrect?: boolean;
   }> | null;
+
+  /**
+   * Protected grading snapshot. Never serialized to student responses.
+   */
+  @Column({
+    name: 'correct_option_ids_snapshot',
+    type: 'jsonb',
+    nullable: true,
+  })
+  correctOptionIdsSnapshot: string[] | null;
+
+  @Column({
+    name: 'accepted_answers_snapshot',
+    type: 'jsonb',
+    nullable: true,
+  })
+  acceptedAnswersSnapshot: string[] | null;
+
+  @Column({
+    name: 'case_sensitive_snapshot',
+    type: 'boolean',
+    default: false,
+  })
+  caseSensitiveSnapshot: boolean;
+
+  @Column({
+    name: 'grading_method_snapshot',
+    type: 'varchar',
+    length: 30,
+    default: 'AUTO_OBJECTIVE',
+  })
+  gradingMethodSnapshot: QuizGradingMethod;
+
+  @Column({
+    name: 'grading_config_version_snapshot',
+    type: 'integer',
+    default: 1,
+  })
+  gradingConfigVersionSnapshot: number;
 
   @Column({ name: 'display_order', type: 'integer' })
   displayOrder: number;

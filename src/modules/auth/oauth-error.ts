@@ -5,7 +5,10 @@
  * token exchange) and others as `{ message }` (e.g. `access_denied` when the
  * user cancels consent), so both fields are checked.
  */
-export function describeOAuthError(error: unknown): string {
+export function describeOAuthError(
+  error: unknown,
+  provider = 'Google',
+): string {
   const fields =
     typeof error === 'object' && error !== null
       ? (error as { code?: unknown; message?: unknown })
@@ -14,7 +17,7 @@ export function describeOAuthError(error: unknown): string {
   const message = String(fields.message ?? '');
 
   if (code === 'access_denied' || message === 'access_denied') {
-    return 'Google sign-in was cancelled.';
+    return `${provider} sign-in was cancelled.`;
   }
 
   if (
@@ -22,8 +25,8 @@ export function describeOAuthError(error: unknown): string {
     code === 'invalid_request' ||
     message === 'invalid_grant'
   ) {
-    return 'The Google sign-in link expired. Please try again.';
+    return `The ${provider} sign-in link expired. Please try again.`;
   }
 
-  return 'Google sign-in failed. Please try again.';
+  return `${provider} sign-in failed. Please try again.`;
 }

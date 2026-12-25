@@ -29,13 +29,9 @@ export interface ScheduledJobData {
 }
 
 function createRedisConnection(configService: ConfigService): Redis {
-  return new Redis({
-    host: configService.get<string>('REDIS_HOST', 'localhost'),
-    port: Number(configService.get('REDIS_PORT', 6379)),
-    password: configService.get<string>('REDIS_PASSWORD') || undefined,
-    db: Number(configService.get('REDIS_DB', 0)),
+  return new Redis(configService.get<string>('REDIS_URL')!, {
     lazyConnect: true,
-    maxRetriesPerRequest: 3,
+    maxRetriesPerRequest: null,
   });
 }
 

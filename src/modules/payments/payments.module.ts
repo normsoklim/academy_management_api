@@ -1,5 +1,6 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { BullModule } from '@nestjs/bullmq';
 
 import { Payment } from './entities/payment.entity.js';
 import { PaymentStatusHistory } from './entities/payment-status-history.entity.js';
@@ -28,6 +29,7 @@ import { AbaPaywayProvider } from './providers/aba-payway.provider.js';
 import { PaywayHashService } from './providers/payway-hash.service.js';
 import { PaywayVerificationService } from './providers/payway-verification.service.js';
 import { PaywayCallbackService } from './providers/payway-callback.service.js';
+import { PaymentVerificationProcessor } from './jobs/payment-verification.processor.js';
 
 import { AuditLogsModule } from '../audit-logs/audit-logs.module.js';
 import { PermissionsModule } from '../permissions/permissions.module.js';
@@ -35,6 +37,7 @@ import { InvoicesModule } from '../invoices/invoices.module.js';
 import { MembershipsModule } from '../memberships/memberships.module.js';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module.js';
 import { PromotionsModule } from '../promotions/promotions.module.js';
+import { BakongModule } from './bakong/bakong.module.js';
 
 @Module({
   imports: [
@@ -49,6 +52,10 @@ import { PromotionsModule } from '../promotions/promotions.module.js';
       // UserRoleRepository) can resolve its dependencies in this module.
       UserRole,
     ]),
+    BullModule.registerQueue({
+      name: 'payment-verification',
+    }),
+    BakongModule,
     InvoicesModule,
     MembershipsModule,
     SubscriptionsModule,
@@ -77,6 +84,7 @@ import { PromotionsModule } from '../promotions/promotions.module.js';
     PaywayCallbackService,
     PaymentWebhookService,
     BakongQrService,
+    PaymentVerificationProcessor,
   ],
   exports: [PaymentsService, RefundsService, BakongQrService, AbaPaywayGatewayService, PaywayHashService],
 })

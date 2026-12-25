@@ -16,7 +16,7 @@ import {
   NotificationDeliveryStatus,
 } from '../common/enums/notification.enums.js';
 
-import { Notification } from './notification.entity.js';
+import type { Notification } from './notification.entity.js';
 import { NotificationDeliveryAttempt } from './notification-delivery-attempt.entity.js';
 
 @Entity('notification_deliveries')
@@ -30,8 +30,8 @@ export class NotificationDelivery {
   notificationId: string;
 
   @ManyToOne(
-    () => Notification,
-    (notification) => notification.deliveries,
+    'Notification',
+    'deliveries',
     { onDelete: 'RESTRICT' },
   )
   @JoinColumn({ name: 'notification_id' })

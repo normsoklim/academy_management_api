@@ -37,6 +37,11 @@ const rolePermissionMap: Record<string, string[]> = {
     'certificates.*',
     'settings.*',
     'audit_logs.read',
+    'quiz.*',
+    'quiz.question.*',
+    'quiz.attempt.*',
+    'quiz.result.*',
+    'quiz.analytics.*',
   ],
 
   ACADEMIC_MANAGER: [
@@ -82,6 +87,11 @@ const rolePermissionMap: Record<string, string[]> = {
     'settings.update',
     'reports.read',
     'reports.export',
+    'quiz.*',
+    'quiz.question.*',
+    'quiz.attempt.*',
+    'quiz.result.*',
+    'quiz.analytics.*',
   ],
 
   TRAINER: [
@@ -103,6 +113,11 @@ const rolePermissionMap: Record<string, string[]> = {
     'learning.update',
     'lms.*',
     'certificates.read',
+    'quiz.*',
+    'quiz.question.*',
+    'quiz.attempt.*',
+    'quiz.result.*',
+    'quiz.analytics.*',
   ],
 
   ACCOUNTANT: [
@@ -173,6 +188,10 @@ const rolePermissionMap: Record<string, string[]> = {
     'events.read',
     'attendance.excuses.create',
     'attendance.excuses.view_own',
+    'quiz.read',
+    'quiz.attempt.start',
+    'quiz.attempt.submit',
+    'quiz.result.read',
   ],
 };
 

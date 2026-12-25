@@ -21,6 +21,7 @@ import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { OtpService } from './otp.service.js';
 import { RefreshTokensRepository } from './repositories/refresh-tokens.repository.js';
 import { GoogleProfile } from './strategies/google.strategy.js';
+import { MicrosoftProfile } from './strategies/microsoft.strategy.js';
 import { User, UserStatus } from '../users/entities/user.entity.js';
 import {
   AuditLogsService,
@@ -338,9 +339,56 @@ export class AuthService {
     profile: GoogleProfile,
     requestInfo: AuditRequestInfo = {},
   ): Promise<AuthResponse> {
-    const email = profile.email.toLowerCase().trim();
+    return this.oauthLogin(
+      'google',
+      {
+        providerId: profile.googleId,
+        email: profile.email,
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+      },
+      requestInfo,
+    );
+  }
 
-    let user = await this.usersService.findByGoogleId(profile.googleId);
+  /**
+   * Handles a Microsoft OAuth login (Microsoft identity platform / Entra ID).
+   * Creates the account on first sign-in and links the Microsoft identity to
+   * an existing email-matched account.
+   */
+  async microsoftLogin(
+    profile: MicrosoftProfile,
+    requestInfo: AuditRequestInfo = {},
+  ): Promise<AuthResponse> {
+    return this.oauthLogin(
+      'microsoft',
+      {
+        providerId: profile.microsoftId,
+        email: profile.email,
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+      },
+      requestInfo,
+    );
+  }
+
+  private async oauthLogin(
+    provider: 'google' | 'microsoft',
+    identity: {
+      providerId: string;
+      email: string;
+      firstName: string;
+      lastName: string;
+    },
+    requestInfo: AuditRequestInfo,
+  ): Promise<AuthResponse> {
+    const providerName = provider === 'google' ? 'Google' : 'Microsoft';
+    const email = identity.email.toLowerCase().trim();
+
+    let user =
+      provider === 'google'
+        ? await this.usersService.findByGoogleId(identity.providerId)
+        : await this.usersService.findByMicrosoftId(identity.providerId);
 
     if (!user) {
       const existing = await this.usersService.findByEmail(email);
@@ -348,37 +396,45 @@ export class AuthService {
       if (existing) {
         if (existing.status === UserStatus.SUSPENDED) {
           await this.recordFailedLogin('ACCOUNT_INACTIVE', requestInfo, {
-            provider: 'google',
+            provider,
           });
           throw new UnauthorizedException('Your account is not active');
         }
 
-        user = await this.usersService.linkGoogleAccount(
-          existing.id,
-          profile.googleId,
-        );
+        user =
+          provider === 'google'
+            ? await this.usersService.linkGoogleAccount(
+                existing.id,
+                identity.providerId,
+              )
+            : await this.usersService.linkMicrosoftAccount(
+                existing.id,
+                identity.providerId,
+              );
       } else {
         user = await this.usersService.createOAuthUser({
-          firstName: profile.firstName,
-          lastName: profile.lastName,
-          email: profile.email,
-          googleId: profile.googleId,
+          firstName: identity.firstName,
+          lastName: identity.lastName,
+          email: identity.email,
+          ...(provider === 'google'
+            ? { googleId: identity.providerId }
+            : { microsoftId: identity.providerId }),
         });
       }
     }
 
     if (!user) {
       await this.recordFailedLogin('INVALID_CREDENTIALS', requestInfo, {
-        provider: 'google',
+        provider,
       });
-      throw new UnauthorizedException('Unable to sign in with Google');
+      throw new UnauthorizedException(`Unable to sign in with ${providerName}`);
     }
 
     if (!user.isEmailVerified) {
-      // Google did not confirm the address; require OTP verification.
+      // The provider did not confirm the address; require OTP verification.
       await this.otpService.requestVerification(user.email);
       await this.recordFailedLogin('EMAIL_NOT_VERIFIED', requestInfo, {
-        provider: 'google',
+        provider,
       });
 
       throw new UnauthorizedException(
@@ -388,7 +444,7 @@ export class AuthService {
 
     if (user.status !== UserStatus.ACTIVE) {
       await this.recordFailedLogin('ACCOUNT_INACTIVE', requestInfo, {
-        provider: 'google',
+        provider,
       });
       throw new UnauthorizedException('Your account is not active');
     }
@@ -400,7 +456,7 @@ export class AuthService {
       entityId: user.id,
       description: 'User logged in successfully.',
       metadata: {
-        provider: 'google',
+        provider,
       },
       ...requestInfo,
     });

@@ -16,6 +16,7 @@ import { UsersService } from '../users/users.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { GoogleProfile } from './strategies/google.strategy.js';
+import { MicrosoftProfile } from './strategies/microsoft.strategy.js';
 import { User, UserStatus } from '../users/entities/user.entity.js';
 
 const USER_ID = '3f1c2b4a-5d6e-4f70-8a91-b2c3d4e5f601';
@@ -42,6 +43,7 @@ function buildUser(overrides: Partial<User> = {}): User {
     passwordResetAttempts: 0,
     passwordResetSentAt: null,
     googleId: null,
+    microsoftId: null,
     createdAt: new Date('2026-12-16T00:00:00.000Z'),
     updatedAt: new Date('2026-12-16T00:00:00.000Z'),
     deletedAt: null,
@@ -64,8 +66,10 @@ describe('AuthService', () => {
     updatePasswordReset: ReturnType<typeof vi.fn>;
     completePasswordReset: ReturnType<typeof vi.fn>;
     findByGoogleId: ReturnType<typeof vi.fn>;
+    findByMicrosoftId: ReturnType<typeof vi.fn>;
     createOAuthUser: ReturnType<typeof vi.fn>;
     linkGoogleAccount: ReturnType<typeof vi.fn>;
+    linkMicrosoftAccount: ReturnType<typeof vi.fn>;
     findById: ReturnType<typeof vi.fn>;
     findByIdForAuth: ReturnType<typeof vi.fn>;
     changePassword: ReturnType<typeof vi.fn>;
@@ -102,8 +106,10 @@ describe('AuthService', () => {
       updatePasswordReset: vi.fn(),
       completePasswordReset: vi.fn(),
       findByGoogleId: vi.fn(),
+      findByMicrosoftId: vi.fn(),
       createOAuthUser: vi.fn(),
       linkGoogleAccount: vi.fn(),
+      linkMicrosoftAccount: vi.fn(),
       findById: vi.fn(),
       findByIdForAuth: vi.fn(),
       changePassword: vi.fn(),
@@ -611,6 +617,93 @@ describe('AuthService', () => {
         UnauthorizedException,
       );
       expect(usersService.completePasswordReset).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('microsoftLogin', () => {
+    const profile: MicrosoftProfile = {
+      microsoftId: 'microsoft-sub-123',
+      email: 'microsoft@example.com',
+      emailVerified: true,
+      firstName: 'Microsoft',
+      lastName: 'User',
+    };
+
+    it('creates a new active verified account on first sign-in', async () => {
+      usersService.findByMicrosoftId.mockResolvedValue(null);
+      usersService.findByEmail.mockResolvedValue(null);
+      usersService.createOAuthUser.mockResolvedValue(
+        buildUser({
+          email: 'microsoft@example.com',
+          status: UserStatus.ACTIVE,
+          isEmailVerified: true,
+        }),
+      );
+
+      const result = await service.microsoftLogin(profile);
+
+      expect(usersService.createOAuthUser).toHaveBeenCalledWith({
+        firstName: 'Microsoft',
+        lastName: 'User',
+        email: 'microsoft@example.com',
+        microsoftId: 'microsoft-sub-123',
+      });
+      expect(usersService.linkGoogleAccount).not.toHaveBeenCalled();
+      expect(result.accessToken).toBe('signed-token');
+      expect(result.user.email).toBe('microsoft@example.com');
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: result.user.id,
+          action: 'LOGIN_SUCCESS',
+          entityType: 'AUTHENTICATION',
+          metadata: { provider: 'microsoft' },
+        }),
+      );
+    });
+
+    it('links an existing account instead of creating a duplicate', async () => {
+      usersService.findByMicrosoftId.mockResolvedValue(null);
+      usersService.findByEmail.mockResolvedValue(
+        buildUser({ email: 'microsoft@example.com' }),
+      );
+      usersService.linkMicrosoftAccount.mockResolvedValue(
+        buildUser({
+          email: 'microsoft@example.com',
+          status: UserStatus.ACTIVE,
+          isEmailVerified: true,
+        }),
+      );
+
+      const result = await service.microsoftLogin(profile);
+
+      expect(usersService.linkMicrosoftAccount).toHaveBeenCalledWith(
+        USER_ID,
+        'microsoft-sub-123',
+      );
+      expect(usersService.createOAuthUser).not.toHaveBeenCalled();
+      expect(result.accessToken).toBe('signed-token');
+    });
+
+    it('rejects a suspended account', async () => {
+      usersService.findByMicrosoftId.mockResolvedValue(null);
+      usersService.findByEmail.mockResolvedValue(
+        buildUser({ status: UserStatus.SUSPENDED }),
+      );
+
+      await expect(service.microsoftLogin(profile)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(usersService.linkMicrosoftAccount).not.toHaveBeenCalled();
+      expect(auditLogsService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: null,
+          action: 'LOGIN_FAILED',
+          metadata: {
+            reason: 'ACCOUNT_INACTIVE',
+            provider: 'microsoft',
+          },
+        }),
+      );
     });
   });
 

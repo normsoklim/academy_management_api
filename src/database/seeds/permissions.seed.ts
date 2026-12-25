@@ -108,6 +108,8 @@ const modules: Record<string, string[]> = {
     'automation.view',
   ],
 
+  quiz: ['create', 'read', 'update', 'delete', 'publish', 'close', 'grade'],
+
   learning: ['create', 'read', 'update', 'delete'],
 
   lms: [
@@ -535,6 +537,96 @@ const explicitPermissions: Array<{
     name: 'Read Attendance Reports',
     module: 'attendance.reports',
     description: 'View attendance reports and statistics',
+  },
+  {
+    code: 'quiz.result.grade',
+    name: 'Grade Quiz Results',
+    module: 'quiz.result',
+    description: 'Grade or regrade quiz answers and attempts',
+  },
+  {
+    code: 'quiz.result.publish',
+    name: 'Publish Quiz Results',
+    module: 'quiz.result',
+    description: 'Publish graded quiz results so students can view them',
+  },
+  {
+    code: 'quiz.result.read',
+    name: 'Read Quiz Results',
+    module: 'quiz.result',
+    description: 'View published quiz results and answer reviews',
+  },
+  {
+    code: 'quiz.attempt.start',
+    name: 'Start Quiz Attempts',
+    module: 'quiz.attempt',
+    description: 'Check quiz availability and start quiz attempts',
+  },
+  {
+    code: 'quiz.attempt.submit',
+    name: 'Save and Submit Quiz Attempts',
+    module: 'quiz.attempt',
+    description: 'Save answers and submit quiz attempts',
+  },
+  {
+    code: 'quiz.attempt.read',
+    name: 'Read Quiz Attempts',
+    module: 'quiz.attempt',
+    description: 'View quiz attempt listings for a quiz',
+  },
+  {
+    code: 'quiz.question.create',
+    name: 'Add Quiz Questions',
+    module: 'quiz.question',
+    description: 'Add questions to a draft quiz',
+  },
+  {
+    code: 'quiz.question.read',
+    name: 'Read Quiz Questions',
+    module: 'quiz.question',
+    description: 'View quiz questions and grading configuration',
+  },
+  {
+    code: 'quiz.question.update',
+    name: 'Update Quiz Questions',
+    module: 'quiz.question',
+    description: 'Update quiz question mappings and settings',
+  },
+  {
+    code: 'quiz.question.delete',
+    name: 'Remove Quiz Questions',
+    module: 'quiz.question',
+    description: 'Remove questions from a draft quiz',
+  },
+  {
+    code: 'quiz.analytics.read',
+    name: 'Read Quiz Analytics',
+    module: 'quiz.analytics',
+    description: 'View quiz analytics overviews and attempt analytics',
+  },
+  {
+    code: 'quiz.analytics.student.read',
+    name: 'Read Quiz Student Analytics',
+    module: 'quiz.analytics',
+    description: 'View per-student quiz performance analytics',
+  },
+  {
+    code: 'quiz.analytics.question.read',
+    name: 'Read Quiz Question Analytics',
+    module: 'quiz.analytics',
+    description: 'View per-question quiz analytics',
+  },
+  {
+    code: 'quiz.analytics.course.read',
+    name: 'Read Course Quiz Analytics',
+    module: 'quiz.analytics',
+    description: 'View quiz analytics aggregated for a course',
+  },
+  {
+    code: 'quiz.analytics.export',
+    name: 'Export Quiz Analytics',
+    module: 'quiz.analytics',
+    description: 'Export quiz analytics reports as CSV or XLSX',
   },
   {
     code: 'attendance.reports.view_own',

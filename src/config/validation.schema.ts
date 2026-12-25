@@ -44,10 +44,7 @@ export const validationSchema = Joi.object({
   SMTP_FROM: Joi.string().email().optional(),
 
   // Redis / BullMQ for asynchronous notification delivery.
-  REDIS_HOST: Joi.string().default('localhost'),
-  REDIS_PORT: Joi.number().default(6379),
-  REDIS_PASSWORD: Joi.string().allow('').optional(),
-  REDIS_DB: Joi.number().default(0),
+  REDIS_URL: Joi.string().uri().required(),
 
   OTP_LENGTH: Joi.number().integer().min(4).max(10).default(6),
 
@@ -62,6 +59,16 @@ export const validationSchema = Joi.object({
   GOOGLE_CLIENT_SECRET: Joi.string().required(),
 
   GOOGLE_CALLBACK_URL: Joi.string().uri().required(),
+
+  // Microsoft OAuth (Microsoft identity platform / Entra ID). The tenant id
+  // restricts sign-in to accounts in that organization (e.g. Microsoft Teams).
+  MICROSOFT_CLIENT_ID: Joi.string().required(),
+
+  MICROSOFT_CLIENT_SECRET: Joi.string().required(),
+
+  MICROSOFT_CALLBACK_URL: Joi.string().uri().required(),
+
+  MICROSOFT_TENANT_ID: Joi.string().default('common'),
 
   // Shared secret used to verify HMAC-SHA256 signatures on payment provider
   // webhooks (Bakong/KHQR, bank gateways). Optional in development; the
@@ -91,12 +98,18 @@ export const validationSchema = Joi.object({
   // Optional in development; the webhook endpoint fails closed (401) when unset.
   BAKONG_WEBHOOK_SECRET: Joi.string().optional(),
   BAKONG_API_BASE_URL: Joi.string().uri().optional(),
+  BAKONG_BASE_URL: Joi.string().uri().optional(),
+  BAKONG_ACCESS_TOKEN: Joi.string().optional(),
   BAKONG_MERCHANT_ID: Joi.string().optional(),
   BAKONG_API_KEY: Joi.string().optional(),
   BAKONG_API_SECRET: Joi.string().optional(),
   BAKONG_CALLBACK_URL: Joi.string().uri().optional(),
   BAKONG_SUCCESS_URL: Joi.string().uri().optional(),
   BAKONG_CANCEL_URL: Joi.string().uri().optional(),
+
+  // Bakong automatic payment verification (polling via check_transaction_by_md5).
+  BAKONG_POLL_INTERVAL_MS: Joi.number().integer().positive().default(3000),
+  BAKONG_PAYMENT_TIMEOUT_MINUTES: Joi.number().integer().positive().default(10),
 
   // Learning Material Storage (Cloudflare R2 / S3-compatible).
   STORAGE_PROVIDER: Joi.string().optional(),

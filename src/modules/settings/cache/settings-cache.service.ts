@@ -27,12 +27,7 @@ export class RedisSettingsCacheService
     this.enabled = !!redis;
 
     if (this.enabled) {
-      this.client = new Redis({
-        host: redis.host,
-        port: redis.port,
-        username: redis.username,
-        password: redis.password,
-        tls: redis.tls ? {} : undefined,
+      this.client = new Redis(redis.url, {
         maxRetriesPerRequest: null,
         lazyConnect: true,
       });

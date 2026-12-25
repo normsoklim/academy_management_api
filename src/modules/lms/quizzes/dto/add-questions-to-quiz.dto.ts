@@ -1,4 +1,5 @@
-import {
+﻿import {
+  ArrayMinSize,
   IsArray,
   IsNumber,
   IsOptional,
@@ -20,6 +21,7 @@ export class QuizQuestionItemDto {
 
 export class AddQuestionsToQuizDto {
   @IsArray()
+  @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => QuizQuestionItemDto)
   questions: QuizQuestionItemDto[];

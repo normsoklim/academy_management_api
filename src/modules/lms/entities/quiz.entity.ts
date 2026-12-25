@@ -87,6 +87,12 @@ export class Quiz {
   @Column({ name: 'show_correct_answers', type: 'boolean', default: false })
   showCorrectAnswers: boolean;
 
+  @Column({ name: 'show_results', type: 'boolean', default: false })
+  showResults: boolean;
+
+  @Column({ name: 'show_feedback', type: 'boolean', default: true })
+  showFeedback: boolean;
+
   @Column({
     type: 'enum',
     enum: QuizStatus,
@@ -94,6 +100,15 @@ export class Quiz {
     default: QuizStatus.DRAFT,
   })
   status: QuizStatus;
+
+  @Column({ name: 'start_at', type: 'timestamptz', nullable: true })
+  startAt: Date | null;
+
+  @Column({ name: 'end_at', type: 'timestamptz', nullable: true })
+  endAt: Date | null;
+
+  @Column({ name: 'published_at', type: 'timestamptz', nullable: true })
+  publishedAt: Date | null;
 
   @Column({ name: 'created_by', type: 'uuid', nullable: true })
   createdBy: string | null;

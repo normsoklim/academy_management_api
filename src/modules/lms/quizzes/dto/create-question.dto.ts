@@ -1,4 +1,4 @@
-import {
+﻿import {
   IsArray,
   IsBoolean,
   IsEnum,
@@ -49,4 +49,14 @@ export class CreateQuestionDto {
   @ValidateNested({ each: true })
   @Type(() => CreateQuestionOptionDto)
   options?: CreateQuestionOptionDto[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @MaxLength(500, { each: true })
+  acceptedAnswers?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  caseSensitive?: boolean;
 }

@@ -39,6 +39,7 @@ function buildUser(overrides: Partial<User> = {}): User {
     passwordResetAttempts: 0,
     passwordResetSentAt: null,
     googleId: null,
+    microsoftId: null,
     createdAt: new Date('2026-12-16T00:00:00.000Z'),
     updatedAt: new Date('2026-12-16T00:00:00.000Z'),
     deletedAt: null,

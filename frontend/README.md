@@ -24,10 +24,18 @@ flows quickly.
    No dependencies to install — it uses only Node's built-in `http` module.
 
 3. Open `http://localhost:3000` and sign in with **email + password**
-   (`POST /api/v1/auth/login`) or click **Sign in with Google**.
+   (`POST /api/v1/auth/login`), click **Sign in with Microsoft**
+   (`GET /auth/microsoft`), or use Google OAuth.
+
+Microsoft OAuth redirects to Microsoft (Entra ID) using the configured tenant,
+then the backend sends the browser back to `http://localhost:3000/auth/callback`
+with the same token query parameters as Google. In Azure, the app registration
+must allow the redirect URI from `MICROSOFT_CALLBACK_URL`
+(`http://localhost:4000/auth/microsoft/callback`) and the delegated
+`User.Read` permission.
 
 With email + password, the page stores the returned `accessToken` in
-`sessionStorage` and loads your profile. With Google, the backend redirects to
+`sessionStorage` and loads your profile. With Google or Microsoft, the backend redirects to
 `http://localhost:3000/auth/callback?token=...`, the page stores the token in
 `sessionStorage`, fetches your profile from `GET /api/v1/auth/me`, and shows it.
 **Sign out** clears the token.

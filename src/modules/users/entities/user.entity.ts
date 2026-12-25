@@ -21,6 +21,7 @@ export enum UserStatus {
 @Entity('users')
 @Index('UQ_users_email', ['email'], { unique: true })
 @Index('UQ_users_google_id', ['googleId'], { unique: true })
+@Index('UQ_users_microsoft_id', ['microsoftId'], { unique: true })
 export class User {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -143,6 +144,14 @@ export class User {
     select: false,
   })
   googleId: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+    select: false,
+  })
+  microsoftId: string | null;
 
   @OneToMany(() => UserRole, (userRole) => userRole.user)
   userRoles: UserRoleType[];

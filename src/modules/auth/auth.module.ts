@@ -12,6 +12,7 @@ import { AuthService } from './auth.service.js';
 import { RefreshToken } from './entities/refresh-token.entity.js';
 import { RefreshTokensRepository } from './repositories/refresh-tokens.repository.js';
 import { GoogleStrategy } from './strategies/google.strategy.js';
+import { MicrosoftStrategy } from './strategies/microsoft.strategy.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
 import { OtpService } from './otp.service.js';
 
@@ -42,6 +43,7 @@ import { OtpService } from './otp.service.js';
     AuthService,
     JwtStrategy,
     GoogleStrategy,
+    MicrosoftStrategy,
     OtpService,
     RefreshTokensRepository,
   ],

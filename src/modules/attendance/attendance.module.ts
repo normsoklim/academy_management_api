@@ -19,6 +19,8 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
 
 import { AttendanceService } from './attendance.service.js';
 import { AttendanceController } from './attendance.controller.js';
+import { AttendanceReportCalculationService } from './services/attendance-report-calculation.service.js';
+import { UserRole } from '../roles/entities/user-role.entity.js';
 
 @Module({
   imports: [
@@ -33,13 +35,14 @@ import { AttendanceController } from './attendance.controller.js';
       BatchTrainer,
       Trainer,
       User,
+      UserRole
     ]),
     forwardRef(() => AuditLogsModule),
     forwardRef(() => PermissionsModule),
     forwardRef(() => NotificationsModule),
   ],
   controllers: [AttendanceController],
-  providers: [AttendanceService],
+  providers: [AttendanceService, AttendanceReportCalculationService],
   exports: [AttendanceService],
 })
 export class AttendanceModule {}

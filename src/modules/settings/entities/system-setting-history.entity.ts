@@ -10,7 +10,7 @@ import {
 } from 'typeorm';
 
 import { User } from '../../users/entities/user.entity.js';
-import { SystemSetting } from './system-setting.entity.js';
+import type { SystemSetting } from './system-setting.entity.js';
 import type { SettingActionType } from '../common/enums/setting-action-type.enum.js';
 import type { SettingValueType } from '../enums/setting-value-type.enum.js';
 
@@ -79,7 +79,7 @@ export class SystemSettingHistory {
   })
   createdAt: Date;
 
-  @ManyToOne(() => SystemSetting)
+  @ManyToOne('SystemSetting')
   @JoinColumn({ name: 'setting_id' })
   setting: SystemSetting;
 

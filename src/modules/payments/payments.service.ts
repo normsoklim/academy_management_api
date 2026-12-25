@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
+import { DataSource, EntityManager, IsNull, Not, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 
 import { Payment } from './entities/payment.entity.js';
@@ -1169,6 +1169,47 @@ export class PaymentsService {
     });
   }
 
+  /**
+   * Updates the bakong_md5 field on a payment. Used after QR generation so
+   * the scheduled job can look up the MD5 and verify transaction status
+   * via Bakong's check_transaction_by_md5 API.
+   */
+  async updateBakongMd5(
+    paymentId: string,
+    bakongMd5: string,
+    requestInfo: AuditRequestInfo = {},
+  ): Promise<Payment> {
+    return this.dataSource.transaction(async (manager) => {
+      const paymentRepo = manager.getRepository(Payment);
+
+      const payment = await paymentRepo.findOne({
+        where: { id: paymentId },
+      });
+
+      if (!payment) {
+        throw new NotFoundException('Payment not found.');
+      }
+
+      payment.bakongMd5 = bakongMd5;
+      const saved = await paymentRepo.save(payment);
+
+      await this.auditLogsService.record(
+        {
+          actorUserId: null,
+          action: 'payment.bakong_md5_updated',
+          entityType: 'PAYMENT',
+          entityId: saved.id,
+          description: `Bakong MD5 updated for payment ${saved.paymentNumber}.`,
+          newValues: { bakongMd5 },
+          ...requestInfo,
+        },
+        manager,
+      );
+
+      return saved;
+    });
+  }
+
   async reject(
     paymentId: string,
     actorUserId: string,
@@ -1911,6 +1952,194 @@ export class PaymentsService {
    * payment before applying a state change. Returns null when no payment
    * matches, so the caller can acknowledge without retrying.
    */
+  /**
+   * Finds all pending/processing Bakong payments that have a stored MD5 hash,
+   * so the scheduled job can verify their status via Bakong's
+   * check_transaction_by_md5 API.
+   */
+  async findPendingBakongPaymentsWithMd5(): Promise<Payment[]> {
+    return this.paymentRepository.find({
+      where: {
+        provider: PaymentProvider.BAKONG,
+        status: PaymentStatus.PENDING,
+        bakongMd5: Not(IsNull()),
+        deletedAt: IsNull(),
+      },
+    });
+  }
+
+  /**
+   * Finds a payment by ID without enforcing data scope. Used internally by
+   * the verification worker and other trusted backend operations.
+   */
+  async findById(id: string): Promise<Payment | null> {
+    return this.paymentRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+    });
+  }
+
+  /**
+   * Confirms a Bakong payment as PAID inside a PostgreSQL transaction.
+   *
+   * Idempotent: if the payment is already SUCCEEDED, it is returned unchanged.
+   * Uses a unique constraint on `transaction_hash` to prevent duplicate
+   * crediting of the same payment.
+   */
+  async confirmBakongPayment(params: {
+    paymentId: string;
+    transactionHash: string;
+    senderAccountId: string | null;
+  }): Promise<Payment> {
+    return this.dataSource.transaction(async (manager) => {
+      const paymentRepo = manager.getRepository(Payment);
+      const historyRepo = manager.getRepository(PaymentStatusHistory);
+
+      const payment = await paymentRepo.findOne({
+        where: { id: params.paymentId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!payment) {
+        throw new NotFoundException('Payment not found.');
+      }
+
+      // Idempotent: already succeeded.
+      if (payment.status === PaymentStatus.SUCCEEDED) {
+        return payment;
+      }
+
+      if (
+        payment.status !== PaymentStatus.PENDING &&
+        payment.status !== PaymentStatus.PROCESSING
+      ) {
+        throw new ConflictException(
+          `Payment ${payment.paymentNumber} is ${payment.status} and cannot be confirmed.`,
+        );
+      }
+
+      const oldStatus = payment.status;
+      payment.status = PaymentStatus.SUCCEEDED;
+      payment.transactionHash = params.transactionHash;
+      payment.paidAt = new Date();
+      payment.receivedAt = new Date();
+
+      const saved = await paymentRepo.save(payment);
+
+      await historyRepo.save(
+        historyRepo.create({
+          paymentId: saved.id,
+          oldStatus,
+          newStatus: PaymentStatus.SUCCEEDED,
+          changedBy: null,
+          reason: `Bakong transaction confirmed: ${params.transactionHash}`,
+        }),
+      );
+
+      return saved;
+    });
+  }
+
+  /**
+   * Marks a payment as EXPIRED. Idempotent: terminal states are unchanged.
+   */
+  async markExpired(paymentId: string): Promise<Payment | null> {
+    return this.dataSource.transaction(async (manager) => {
+      const paymentRepo = manager.getRepository(Payment);
+      const historyRepo = manager.getRepository(PaymentStatusHistory);
+
+      const payment = await paymentRepo.findOne({
+        where: { id: paymentId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!payment) {
+        return null;
+      }
+
+      if (payment.status === PaymentStatus.EXPIRED) {
+        return payment;
+      }
+
+      if (
+        payment.status === PaymentStatus.SUCCEEDED ||
+        payment.status === PaymentStatus.FAILED ||
+        payment.status === PaymentStatus.CANCELLED
+      ) {
+        return payment;
+      }
+
+      const oldStatus = payment.status;
+      payment.status = PaymentStatus.EXPIRED;
+
+      const saved = await paymentRepo.save(payment);
+
+      await historyRepo.save(
+        historyRepo.create({
+          paymentId: saved.id,
+          oldStatus,
+          newStatus: PaymentStatus.EXPIRED,
+          changedBy: null,
+          reason: 'Payment QR expired.',
+        }),
+      );
+
+      return saved;
+    });
+  }
+
+  /**
+   * Marks a payment as FAILED. Idempotent: terminal states are unchanged.
+   */
+  async markFailed(paymentId: string): Promise<Payment | null> {
+    return this.dataSource.transaction(async (manager) => {
+      const paymentRepo = manager.getRepository(Payment);
+      const historyRepo = manager.getRepository(PaymentStatusHistory);
+
+      const payment = await paymentRepo.findOne({
+        where: { id: paymentId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!payment) {
+        return null;
+      }
+
+      if (
+        payment.status === PaymentStatus.SUCCEEDED ||
+        payment.status === PaymentStatus.FAILED ||
+        payment.status === PaymentStatus.CANCELLED ||
+        payment.status === PaymentStatus.EXPIRED
+      ) {
+        return payment;
+      }
+
+      const oldStatus = payment.status;
+      payment.status = PaymentStatus.FAILED;
+
+      const saved = await paymentRepo.save(payment);
+
+      await historyRepo.save(
+        historyRepo.create({
+          paymentId: saved.id,
+          oldStatus,
+          newStatus: PaymentStatus.FAILED,
+          changedBy: null,
+          reason: 'Bakong transaction failed.',
+        }),
+      );
+
+      return saved;
+    });
+  }
+
+  /**
+   * Flags a payment for manual review (e.g. amount/currency mismatch).
+   * Sets status to FAILED so it is excluded from normal processing.
+   */
+  async flagForReview(paymentId: string): Promise<Payment | null> {
+    return this.markFailed(paymentId);
+  }
+
   async findByTransactionReference(
     transactionReference: string,
   ): Promise<Payment | null> {

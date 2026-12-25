@@ -61,11 +61,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware.j
 
         return {
           connection: {
-            host: redis.host,
-            port: redis.port,
-            username: redis.username,
-            password: redis.password,
-            tls: redis.tls ? {} : undefined,
+            url: redis.url,
             maxRetriesPerRequest: null,
           },
         };

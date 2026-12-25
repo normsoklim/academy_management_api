@@ -59,12 +59,14 @@ export class OutboxService {
 
   async claimPending(limit = 100): Promise<NotificationOutbox[]> {
     const claimed = await this.outboxRepository.query(
-      `UPDATE notification_outbox
-       SET status = $1, attempts = attempts + 1, updated_at = now()
-       WHERE status = $2
-         AND (next_retry_at IS NULL OR next_retry_at <= now())
-       RETURNING *
-       LIMIT $3`,
+      `WITH updated AS (
+         UPDATE notification_outbox
+         SET status = $1, attempts = attempts + 1, updated_at = now()
+         WHERE status = $2
+           AND (next_retry_at IS NULL OR next_retry_at <= now())
+         RETURNING *
+       )
+       SELECT * FROM updated LIMIT $3`,
       [
         NotificationOutboxStatus.PROCESSING,
         NotificationOutboxStatus.PENDING,
